@@ -249,7 +249,7 @@ describe('VehicleCare 360 Frontend', () => {
     );
 
     expect(await screen.findByText(/Mobile Staff Training & Quick Guide/i)).toBeInTheDocument();
-    expect(screen.getByText(/0 of 9 lessons completed/i)).toBeInTheDocument();
+    expect(screen.getByText(/0 of 10 lessons completed/i)).toBeInTheDocument();
 
     // Filter to Washer role
     fireEvent.click(screen.getByRole('tab', { name: 'Washer' }));
@@ -259,7 +259,7 @@ describe('VehicleCare 360 Frontend', () => {
     // Mark a lesson complete
     const markBtns = screen.getAllByRole('button', { name: /Mark Completed/i });
     fireEvent.click(markBtns[0]);
-    expect(await screen.findByText(/1 of 9 lessons completed/i)).toBeInTheDocument();
+    expect(await screen.findByText(/1 of 10 lessons completed/i)).toBeInTheDocument();
   });
 
   it('renders AI Voice Assistant page, switches Tamil/English, and displays interactive cards', async () => {

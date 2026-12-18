@@ -13,9 +13,11 @@ import {
 import {
   Build,
   CalendarMonth,
+  ChevronRight,
   CurrencyRupee,
   DirectionsCar,
   LocalCarWash,
+  Mic,
   WarningAmber,
 } from '@mui/icons-material';
 import { useQuery } from '@tanstack/react-query';
@@ -41,7 +43,7 @@ interface DashboardData {
 
 export const DashboardPage: React.FC = () => {
   const { t } = useTranslation();
-  const { activeBranchId, hasPermission } = useAuth();
+  const { user, activeBranchId, hasPermission } = useAuth();
   const navigate = useNavigate();
 
   const { data: kpis, isLoading } = useQuery({
@@ -69,53 +71,111 @@ export const DashboardPage: React.FC = () => {
   });
 
   const statCards = [
-    { label: t('dashboard.todayJobCards'), value: kpis?.todayJobCards ?? 0, icon: <Build color="primary" />, show: hasPermission('JOBCARD_READ') },
-    { label: t('dashboard.vehiclesReceived'), value: kpis?.vehiclesReceived ?? 0, icon: <DirectionsCar color="info" />, show: hasPermission('JOBCARD_READ') },
-    { label: t('dashboard.inProgress'), value: kpis?.inProgress ?? 0, icon: <Build color="warning" />, show: hasPermission('JOBCARD_READ') },
-    { label: t('dashboard.awaitingApproval'), value: kpis?.awaitingApproval ?? 0, icon: <WarningAmber color="secondary" />, show: hasPermission('JOBCARD_READ') },
-    { label: t('dashboard.readyForDelivery'), value: kpis?.readyForDelivery ?? 0, icon: <DirectionsCar color="success" />, show: hasPermission('JOBCARD_READ') },
-    { label: t('dashboard.todayWashes'), value: kpis?.todayCompletedWashes ?? 0, icon: <LocalCarWash color="info" />, show: hasPermission('WASH_READ') },
-    { label: t('dashboard.lowStockAlerts'), value: kpis?.lowStockAlerts ?? 0, icon: <WarningAmber color="error" />, show: hasPermission('INVENTORY_READ') },
-    { label: t('dashboard.upcomingAppointments'), value: kpis?.upcomingAppointments ?? 0, icon: <CalendarMonth color="primary" />, show: hasPermission('APPOINTMENT_MANAGE') },
+    { label: t('dashboard.todayJobCards'), value: kpis?.todayJobCards ?? 0, icon: <Build sx={{ color: '#0284C7' }} />, bg: '#E0F2FE', show: hasPermission('JOBCARD_READ') },
+    { label: t('dashboard.vehiclesReceived'), value: kpis?.vehiclesReceived ?? 0, icon: <DirectionsCar sx={{ color: '#2563EB' }} />, bg: '#DBEAFE', show: hasPermission('JOBCARD_READ') },
+    { label: t('dashboard.inProgress'), value: kpis?.inProgress ?? 0, icon: <Build sx={{ color: '#D97706' }} />, bg: '#FEF3C7', show: hasPermission('JOBCARD_READ') },
+    { label: t('dashboard.awaitingApproval'), value: kpis?.awaitingApproval ?? 0, icon: <WarningAmber sx={{ color: '#EA580C' }} />, bg: '#FFEDD5', show: hasPermission('JOBCARD_READ') },
+    { label: t('dashboard.readyForDelivery'), value: kpis?.readyForDelivery ?? 0, icon: <DirectionsCar sx={{ color: '#16A34A' }} />, bg: '#DCFCE7', show: hasPermission('JOBCARD_READ') },
+    { label: t('dashboard.todayWashes'), value: kpis?.todayCompletedWashes ?? 0, icon: <LocalCarWash sx={{ color: '#0891B2' }} />, bg: '#CFFAFE', show: hasPermission('WASH_READ') },
+    { label: t('dashboard.lowStockAlerts'), value: kpis?.lowStockAlerts ?? 0, icon: <WarningAmber sx={{ color: '#DC2626' }} />, bg: '#FEE2E2', show: hasPermission('INVENTORY_READ') },
+    { label: t('dashboard.upcomingAppointments'), value: kpis?.upcomingAppointments ?? 0, icon: <CalendarMonth sx={{ color: '#4F46E5' }} />, bg: '#E0E7FF', show: hasPermission('APPOINTMENT_MANAGE') },
   ].filter((c) => c.show);
+
+  const activeBranch = user?.branches.find((b) => b.id === activeBranchId);
 
   return (
     <Box>
-      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2.5, flexWrap: 'wrap', gap: 1 }}>
-        <Typography variant="h5">{t('dashboard.title')}</Typography>
-        <Stack direction="row" spacing={1}>
-          {hasPermission('JOBCARD_CREATE') && (
-            <Button variant="contained" size="small" onClick={() => navigate('/job-cards')}>
-              + {t('jobCard.newJobCard')}
-            </Button>
-          )}
-          {hasPermission('WASH_MANAGE') && (
-            <Button variant="outlined" size="small" onClick={() => navigate('/wash')}>
-              + {t('wash.newWash')}
-            </Button>
-          )}
-        </Stack>
-      </Box>
+      {/* Modern Hero Strip */}
+      <Card
+        sx={{
+          mb: 2.5,
+          background: 'radial-gradient(circle at 90% 20%, rgba(56, 189, 248, 0.25) 0%, transparent 45%), linear-gradient(135deg, #071222 0%, #0B1F3A 55%, #174578 100%)',
+          color: '#FFFFFF',
+          border: 'none',
+          boxShadow: '0 12px 32px rgba(11, 31, 58, 0.18)',
+        }}
+      >
+        <CardContent sx={{ p: { xs: 2, sm: 2.75 } }}>
+          <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 1.5 }}>
+            <Box>
+              <Typography variant="caption" sx={{ color: '#7DD3FC', fontWeight: 600 }}>
+                {activeBranch?.name || user?.organizationName}
+              </Typography>
+              <Typography variant="h5" sx={{ color: '#FFFFFF', mt: 0.25 }}>
+                {t('dashboard.title')}
+              </Typography>
+            </Box>
+            <Stack direction="row" spacing={1} flexWrap="wrap" gap={1}>
+              {hasPermission('JOBCARD_CREATE') && (
+                <Button
+                  variant="contained"
+                  size="small"
+                  onClick={() => navigate('/job-cards')}
+                  sx={{ bgcolor: '#38BDF8', color: '#071222', '&:hover': { bgcolor: '#7DD3FC' } }}
+                >
+                  + {t('jobCard.newJobCard')}
+                </Button>
+              )}
+              {hasPermission('WASH_MANAGE') && (
+                <Button
+                  variant="outlined"
+                  size="small"
+                  onClick={() => navigate('/wash')}
+                  sx={{ color: '#FFFFFF', borderColor: 'rgba(255,255,255,0.35)' }}
+                >
+                  + {t('wash.newWash')}
+                </Button>
+              )}
+              <Button
+                variant="outlined"
+                size="small"
+                startIcon={<Mic />}
+                onClick={() => navigate('/assistant')}
+                sx={{ color: '#FDE68A', borderColor: 'rgba(253,230,138,0.45)' }}
+              >
+                {t('nav.assistant')}
+              </Button>
+            </Stack>
+          </Box>
+        </CardContent>
+      </Card>
 
       {isLoading ? (
-        <Grid container spacing={2}>
+        <Grid container spacing={1.5}>
           {[1, 2, 3, 4].map((i) => (
             <Grid key={i} size={{ xs: 6, sm: 4, md: 3 }}>
-              <Skeleton variant="rounded" height={100} />
+              <Skeleton variant="rounded" height={96} sx={{ borderRadius: 4 }} />
             </Grid>
           ))}
         </Grid>
       ) : (
-        <Grid container spacing={2}>
+        <Grid container spacing={1.5}>
           {statCards.map((c) => (
             <Grid key={c.label} size={{ xs: 6, sm: 4, md: 3 }}>
               <Card>
-                <CardContent sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', py: 2 }}>
-                  <Box>
-                    <Typography variant="caption" color="text.secondary">{c.label}</Typography>
-                    <Typography variant="h4" sx={{ mt: 0.5 }}>{c.value}</Typography>
+                <CardContent sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', py: 2, px: 2 }}>
+                  <Box sx={{ minWidth: 0 }}>
+                    <Typography variant="caption" color="text.secondary" noWrap display="block">
+                      {c.label}
+                    </Typography>
+                    <Typography variant="h4" sx={{ mt: 0.25, fontSize: { xs: '1.6rem', sm: '2rem' } }}>
+                      {c.value}
+                    </Typography>
                   </Box>
-                  {c.icon}
+                  <Box
+                    sx={{
+                      width: 42,
+                      height: 42,
+                      borderRadius: 3,
+                      bgcolor: c.bg,
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      flexShrink: 0,
+                    }}
+                  >
+                    {c.icon}
+                  </Box>
                 </CardContent>
               </Card>
             </Grid>
@@ -124,9 +184,9 @@ export const DashboardPage: React.FC = () => {
           {kpis?.todayBilledRevenue !== null && kpis?.todayBilledRevenue !== undefined && (
             <>
               <Grid size={{ xs: 12, sm: 4 }}>
-                <Card sx={{ borderLeft: '4px solid #0F2942' }}>
+                <Card sx={{ borderTop: '3px solid #0B1F3A' }}>
                   <CardContent>
-                    <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
+                    <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                       <Typography variant="caption" color="text.secondary">{t('dashboard.todayRevenue')}</Typography>
                       <CurrencyRupee fontSize="small" color="primary" />
                     </Box>
@@ -135,7 +195,7 @@ export const DashboardPage: React.FC = () => {
                 </Card>
               </Grid>
               <Grid size={{ xs: 12, sm: 4 }}>
-                <Card sx={{ borderLeft: '4px solid #15803D' }}>
+                <Card sx={{ borderTop: '3px solid #16A34A' }}>
                   <CardContent>
                     <Typography variant="caption" color="text.secondary">{t('dashboard.paymentsCollected')}</Typography>
                     <Typography variant="h5" color="success.main" sx={{ mt: 0.5 }}>{formatCurrency(kpis.todayPaymentsCollected)}</Typography>
@@ -143,7 +203,7 @@ export const DashboardPage: React.FC = () => {
                 </Card>
               </Grid>
               <Grid size={{ xs: 12, sm: 4 }}>
-                <Card sx={{ borderLeft: '4px solid #DC2626' }}>
+                <Card sx={{ borderTop: '3px solid #DC2626' }}>
                   <CardContent>
                     <Typography variant="caption" color="text.secondary">{t('dashboard.outstandingBalance')}</Typography>
                     <Typography variant="h5" color="error.main" sx={{ mt: 0.5 }}>{formatCurrency(kpis.outstandingBalances)}</Typography>
@@ -155,14 +215,14 @@ export const DashboardPage: React.FC = () => {
         </Grid>
       )}
 
-      <Grid container spacing={2.5} sx={{ mt: 1 }}>
+      <Grid container spacing={2} sx={{ mt: 1 }}>
         {hasPermission('JOBCARD_READ') && (
           <Grid size={{ xs: 12, lg: 7 }}>
             <Card>
               <CardContent>
                 <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1.5 }}>
                   <Typography variant="h6">{t('dashboard.recentJobs')}</Typography>
-                  <Button size="small" onClick={() => navigate('/job-cards')}>{t('nav.jobCards')}</Button>
+                  <Button size="small" endIcon={<ChevronRight />} onClick={() => navigate('/job-cards')}>{t('nav.jobCards')}</Button>
                 </Box>
                 {activeJobs?.content?.length ? (
                   <Stack spacing={1}>
@@ -172,20 +232,24 @@ export const DashboardPage: React.FC = () => {
                         onClick={() => navigate(`/job-cards/${jc.id}`)}
                         sx={{
                           p: 1.5,
-                          borderRadius: 2,
-                          border: '1px solid #E2E8F0',
+                          borderRadius: 3,
+                          bgcolor: '#F8FAFC',
+                          border: '1px solid rgba(15, 23, 42, 0.06)',
                           display: 'flex',
                           justifyContent: 'space-between',
                           alignItems: 'center',
+                          gap: 1,
                           cursor: 'pointer',
-                          '&:hover': { bgcolor: '#F8FAFC' },
+                          '&:hover': { bgcolor: '#EFF6FF' },
                         }}
                       >
-                        <Box>
-                          <Typography variant="subtitle2">{jc.jobCardNumber} — {jc.registrationNumber}</Typography>
-                          <Typography variant="caption" color="text.secondary">{jc.customerName} • {formatDateTime(jc.arrivalAt)}</Typography>
+                        <Box sx={{ minWidth: 0 }}>
+                          <Typography variant="subtitle2" noWrap>{jc.jobCardNumber} — {jc.registrationNumber}</Typography>
+                          <Typography variant="caption" color="text.secondary" noWrap display="block">
+                            {jc.customerName} • {formatDateTime(jc.arrivalAt)}
+                          </Typography>
                         </Box>
-                        <Chip label={t(`jobCard.statuses.${jc.status}`, jc.status)} size="small" color="primary" variant="outlined" />
+                        <Chip label={t(`jobCard.statuses.${jc.status}`, jc.status)} size="small" color="secondary" variant="outlined" />
                       </Box>
                     ))}
                   </Stack>
@@ -203,25 +267,28 @@ export const DashboardPage: React.FC = () => {
               <CardContent>
                 <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1.5 }}>
                   <Typography variant="h6">{t('dashboard.washQueue')}</Typography>
-                  <Button size="small" onClick={() => navigate('/wash')}>{t('nav.waterWash')}</Button>
+                  <Button size="small" endIcon={<ChevronRight />} onClick={() => navigate('/wash')}>{t('nav.waterWash')}</Button>
                 </Box>
                 {washQueue?.length ? (
                   <Stack spacing={1}>
                     {washQueue.slice(0, 6).map((w) => (
                       <Box
                         key={w.id}
+                        onClick={() => navigate('/wash')}
                         sx={{
                           p: 1.25,
-                          borderRadius: 2,
-                          border: '1px solid #E2E8F0',
+                          borderRadius: 3,
+                          bgcolor: '#F8FAFC',
+                          border: '1px solid rgba(15, 23, 42, 0.06)',
                           display: 'flex',
                           justifyContent: 'space-between',
                           alignItems: 'center',
+                          cursor: 'pointer',
                         }}
                       >
-                        <Box>
-                          <Typography variant="subtitle2">{w.tokenNumber} • {w.vehicleRegistrationNumber}</Typography>
-                          <Typography variant="caption" color="text.secondary">{w.washServiceName}</Typography>
+                        <Box sx={{ minWidth: 0 }}>
+                          <Typography variant="subtitle2" noWrap>{w.tokenNumber} • {w.vehicleRegistrationNumber}</Typography>
+                          <Typography variant="caption" color="text.secondary" noWrap display="block">{w.washServiceName}</Typography>
                         </Box>
                         <Chip label={t(`wash.statuses.${w.status}`, w.status)} size="small" color="info" />
                       </Box>

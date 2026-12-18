@@ -306,11 +306,11 @@ export const en = {
       },
       navigation: {
         title: '2. Mobile Navigation & Quick Vehicle Lookup',
-        summary: 'Move quickly across screens using the bottom navigation bar, side drawer, and instant top search.',
+        summary: 'Move effortlessly across screens using the frosted bottom navigation bar, top search icon, and side menu.',
         steps: [
-          'Use the fixed Bottom Navigation bar for one-tap access to Dashboard, Job Cards, Water Wash, Vehicles, and Invoices.',
-          'Tap the top-left Menu (☰) icon to open additional modules such as Customers, Inventory, Expenses, Reports, and this Training Guide.',
-          'Tap the ? icon in the top bar from any page whenever you want to return to this training manual.',
+          'Use the Bottom Navigation bar for one-tap access to Dashboard, Job Cards, the centered AI Voice button, Water Wash, and Invoices (or Vehicles).',
+          'Tap the top Search (🔍) icon anytime to reveal the vehicle & mobile search bar, or tap your Avatar to switch branches.',
+          'Tap the top-left Menu (☰) icon for Customers, Inventory, Expenses, Reports, and this Guide—or tap ? in the top bar anytime.',
         ],
         tip: 'Only screens permitted for your role appear in your menu.',
       },
@@ -383,11 +383,21 @@ export const en = {
         title: '9. Dashboard KPIs, Inventory Alerts & Expenses',
         summary: 'Monitor daily revenue vs collected cash, catch low spare-parts stock early, and record operating expenses.',
         steps: [
-          'Check the Dashboard first thing in the morning for today’s job cards, wash count, revenue vs payments collected, outstanding dues, and low-stock parts.',
+          'Check the Dashboard hero card and KPI tiles first thing in the morning for today’s job cards, wash count, revenue vs payments collected, outstanding dues, and low-stock parts.',
           'Open Inventory & Parts to record purchases, stock adjustments, or inter-branch transfers—all quantities are tracked in an append-only ledger.',
           'Managers/Owners can record shop expenses under Expenses and configure brands, services, taxes, or staff under Catalog & Branch Settings.',
         ],
         tip: 'Mechanics see operational counts only; financial totals stay hidden by role permission.',
+      },
+      aiAssistant: {
+        title: '10. AI Voice & Text Assistant (Tamil & English)',
+        summary: 'Ask live workshop questions or 2-wheeler mechanical doubts by voice or text in Tamil, English, or Tanglish.',
+        steps: [
+          'Tap the glowing AI Mic icon in the bottom navigation bar to open the chat-first Assistant screen.',
+          'Choose EN or தமிழ் at the top, then tap the bottom Mic button to speak—or tap a quick prompt chip / type in the message box.',
+          'Tap any returned result card (Vehicle, Job Card, Wash, Inventory, Invoice) to open that exact screen, and toggle Auto-Speak to hear replies read aloud.',
+        ],
+        tip: 'The AI Assistant is strictly read-only and follows your role permissions—it can never alter records by accident.',
       },
     },
   },

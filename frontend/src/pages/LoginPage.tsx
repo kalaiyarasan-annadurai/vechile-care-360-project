@@ -12,7 +12,7 @@ import {
   TextField,
   Typography,
 } from '@mui/material';
-import { DirectionsCar, Translate } from '@mui/icons-material';
+import { Translate } from '@mui/icons-material';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -66,21 +66,36 @@ export const LoginPage: React.FC = () => {
   return (
     <Box
       sx={{
-        minHeight: '100vh',
+        minHeight: '100dvh',
         display: 'flex',
+        flexDirection: 'column',
         alignItems: 'center',
         justifyContent: 'center',
-        background: 'linear-gradient(135deg, #091A2B 0%, #0F2942 55%, #1E4976 100%)',
+        background: 'radial-gradient(circle at 80% 10%, rgba(56, 189, 248, 0.22) 0%, transparent 40%), linear-gradient(155deg, #071222 0%, #0B1F3A 55%, #174578 100%)',
         p: 2,
       }}
     >
-      <Card sx={{ maxWidth: 440, width: '100%', p: 1 }}>
+      <Card
+        sx={{
+          maxWidth: 430,
+          width: '100%',
+          p: { xs: 1, sm: 1.5 },
+          borderRadius: 5,
+          boxShadow: '0 24px 64px rgba(0, 0, 0, 0.35)',
+          border: '1px solid rgba(255,255,255,0.18)',
+        }}
+      >
         <CardContent>
-          <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-              <DirectionsCar color="primary" fontSize="large" />
+          <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 3 }}>
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
+              <Box
+                component="img"
+                src="/icon.svg"
+                alt="VehicleCare 360"
+                sx={{ width: 46, height: 46, borderRadius: 3, boxShadow: 2 }}
+              />
               <Box>
-                <Typography variant="h6" color="primary.main">
+                <Typography variant="h6" color="primary.main" sx={{ lineHeight: 1.2 }}>
                   {t('app.name')}
                 </Typography>
                 <Typography variant="caption" color="text.secondary">
@@ -92,7 +107,8 @@ export const LoginPage: React.FC = () => {
               size="small"
               value={i18n.language === 'ta' ? 'ta' : 'en'}
               onChange={(e) => setLanguage(e.target.value as 'en' | 'ta')}
-              startAdornment={<Translate fontSize="small" sx={{ mr: 0.5 }} />}
+              startAdornment={<Translate fontSize="small" sx={{ mr: 0.5, color: 'secondary.main' }} />}
+              sx={{ borderRadius: 999, bgcolor: '#F8FAFC', fontSize: 13 }}
             >
               <MenuItem value="en">EN</MenuItem>
               <MenuItem value="ta">தமிழ்</MenuItem>
@@ -107,7 +123,7 @@ export const LoginPage: React.FC = () => {
           </Typography>
 
           {errorMsg && (
-            <Alert severity="error" sx={{ mb: 2 }}>
+            <Alert severity="error" sx={{ mb: 2, borderRadius: 3 }}>
               {errorMsg}
             </Alert>
           )}
@@ -129,7 +145,18 @@ export const LoginPage: React.FC = () => {
               error={Boolean(errors.password)}
               helperText={errors.password?.message}
             />
-            <Button type="submit" variant="contained" size="large" disabled={isSubmitting}>
+            <Button
+              type="submit"
+              variant="contained"
+              size="large"
+              disabled={isSubmitting}
+              sx={{
+                py: 1.4,
+                borderRadius: 3,
+                fontSize: 15,
+                background: 'linear-gradient(135deg, #0B1F3A 0%, #174578 100%)',
+              }}
+            >
               {isSubmitting ? t('auth.signingIn') : t('auth.signIn')}
             </Button>
           </Stack>

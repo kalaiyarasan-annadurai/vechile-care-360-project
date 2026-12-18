@@ -107,6 +107,12 @@ const LESSONS: LessonConfig[] = [
     route: '/inventory',
     requiredPerms: ['INVENTORY_READ'],
   },
+  {
+    key: 'aiAssistant',
+    roles: ['RECEPTIONIST', 'MECHANIC', 'WASHER', 'CASHIER', 'MANAGER'],
+    screenshot: '/guide/10-assistant-mobile.png',
+    route: '/assistant',
+  },
 ];
 
 const ROLE_TABS: RoleFilter[] = ['ALL', 'RECEPTIONIST', 'MECHANIC', 'WASHER', 'CASHIER', 'MANAGER'];
