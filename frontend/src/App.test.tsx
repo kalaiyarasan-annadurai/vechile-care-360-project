@@ -343,4 +343,34 @@ describe('VehicleCare 360 Frontend', () => {
     );
     expect(await screen.findByText(/TN09AB1234 — Yamaha MT-15/i)).toBeInTheDocument();
   });
+
+  it('shows 1-tap Install App prompt when beforeinstallprompt event fires', async () => {
+    await i18n.changeLanguage('en');
+    sessionStorage.clear();
+    const qc = new QueryClient();
+    render(
+      <ThemeProvider theme={theme}>
+        <QueryClientProvider client={qc}>
+          <MemoryRouter>
+            <AuthProvider>
+              <LoginPage />
+            </AuthProvider>
+          </MemoryRouter>
+        </QueryClientProvider>
+      </ThemeProvider>
+    );
+
+    const promptMock = vi.fn().mockResolvedValue(undefined);
+    const installEvt = new Event('beforeinstallprompt') as Event & {
+      prompt: () => Promise<void>;
+      userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
+    };
+    installEvt.prompt = promptMock;
+    installEvt.userChoice = Promise.resolve({ outcome: 'accepted' });
+    window.dispatchEvent(installEvt);
+
+    const installBtn = await screen.findByRole('button', { name: /Install App/i });
+    fireEvent.click(installBtn);
+    await waitFor(() => expect(promptMock).toHaveBeenCalledTimes(1));
+  });
 });

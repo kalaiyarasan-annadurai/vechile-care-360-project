@@ -26,6 +26,9 @@ export const ta = {
     active: 'செயலில்',
     inactive: 'செயலற்றது',
     total: 'மொத்தம்',
+    installApp: 'ஆப் நிறுவுக',
+    installBanner: 'முழுத் திரையில் பயன்படுத்த உங்கள் அலைபேசியில் நிறுவுக',
+    installIosHint: 'iPhone-இல்: Share (↑) → "Add to Home Screen" தட்டவும்',
   },
   nav: {
     dashboard: 'முகப்பு பலகை',

@@ -36,6 +36,7 @@ import {
   Close,
   Dashboard,
   DirectionsCar,
+  GetApp,
   HelpOutline,
   History,
   Inventory2,
@@ -56,6 +57,7 @@ import {
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '../auth/AuthContext';
+import { usePwaInstall } from './InstallAppPrompt';
 
 const DRAWER_WIDTH = 264;
 const MINI_WIDTH = 74;
@@ -72,6 +74,7 @@ export const AppShell: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const { user, activeBranchId, setActiveBranchId, logout, setLanguage, hasAnyPermission } = useAuth();
+  const { canPrompt, triggerInstall } = usePwaInstall();
 
   const navItems = [
     { label: t('nav.dashboard'), path: '/', icon: <Dashboard />, visible: true },
@@ -176,6 +179,27 @@ export const AppShell: React.FC = () => {
           );
         })}
       </List>
+      {canPrompt && (
+        <Box sx={{ p: 1.5, borderTop: '1px solid rgba(255,255,255,0.09)' }}>
+          <ListItemButton
+            onClick={() => void triggerInstall()}
+            sx={{
+              borderRadius: 3,
+              bgcolor: 'rgba(56, 189, 248, 0.18)',
+              color: '#FFFFFF',
+              '&:hover': { bgcolor: 'rgba(56, 189, 248, 0.28)' },
+              justifyContent: collapsed && !isMobile ? 'center' : 'flex-start',
+            }}
+          >
+            <ListItemIcon sx={{ color: '#38BDF8', minWidth: collapsed && !isMobile ? 0 : 40 }}>
+              <GetApp />
+            </ListItemIcon>
+            {(!collapsed || isMobile) && (
+              <ListItemText primary={t('app.installApp')} primaryTypographyProps={{ fontSize: 14, fontWeight: 600 }} />
+            )}
+          </ListItemButton>
+        </Box>
+      )}
     </Box>
   );
 
@@ -325,6 +349,20 @@ export const AppShell: React.FC = () => {
                     sx={{ bgcolor: 'rgba(2, 132, 199, 0.1)' }}
                   >
                     <Mic fontSize="small" />
+                  </IconButton>
+                </Tooltip>
+              )}
+
+              {canPrompt && (
+                <Tooltip title={t('app.installApp')}>
+                  <IconButton
+                    onClick={() => void triggerInstall()}
+                    size="small"
+                    color="secondary"
+                    aria-label={t('app.installApp')}
+                    sx={{ bgcolor: 'rgba(2, 132, 199, 0.1)' }}
+                  >
+                    <GetApp fontSize="small" />
                   </IconButton>
                 </Tooltip>
               )}

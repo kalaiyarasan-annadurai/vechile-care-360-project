@@ -26,6 +26,9 @@ export const en = {
     active: 'Active',
     inactive: 'Inactive',
     total: 'Total',
+    installApp: 'Install App',
+    installBanner: 'Install VehicleCare 360 on your phone for full-screen access',
+    installIosHint: 'On iPhone: tap Share (↑) → "Add to Home Screen"',
   },
   nav: {
     dashboard: 'Dashboard',

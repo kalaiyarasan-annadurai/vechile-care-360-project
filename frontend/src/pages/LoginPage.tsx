@@ -20,6 +20,7 @@ import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '../auth/AuthContext';
 import { extractErrorMessage } from '../api/client';
+import { InstallAppBanner } from '../components/InstallAppPrompt';
 
 const DEV_ACCOUNTS = [
   { role: 'OWNER', email: 'owner@vehiclecare360.local' },
@@ -183,6 +184,7 @@ export const LoginPage: React.FC = () => {
               </Box>
             </Box>
           )}
+          <InstallAppBanner />
         </CardContent>
       </Card>
     </Box>
