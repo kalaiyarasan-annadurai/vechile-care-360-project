@@ -27,6 +27,7 @@ export const ta = {
     inactive: 'செயலற்றது',
     total: 'மொத்தம்',
     installApp: 'ஆப் நிறுவுக',
+    downloadApk: 'Android APK பதிவிறக்கு',
     installBanner: 'முழுத் திரையில் பயன்படுத்த உங்கள் அலைபேசியில் நிறுவுக',
     installIosHint: 'iPhone-இல்: Share (↑) → "Add to Home Screen" தட்டவும்',
   },

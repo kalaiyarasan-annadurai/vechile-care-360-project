@@ -23,6 +23,7 @@ import {
   useTheme,
 } from '@mui/material';
 import {
+  Android,
   CheckCircle,
   CheckCircleOutline,
   MenuBook,
@@ -34,6 +35,7 @@ import {
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '../auth/AuthContext';
+import { isCapacitorNative } from '../components/InstallAppPrompt';
 
 type RoleFilter = 'ALL' | 'RECEPTIONIST' | 'MECHANIC' | 'WASHER' | 'CASHIER' | 'MANAGER';
 
@@ -197,10 +199,22 @@ export const TutorialPage: React.FC = () => {
             {t('tutorial.subtitle')}
           </Typography>
         </Box>
-        <Stack direction="row" spacing={1}>
+        <Stack direction="row" spacing={1} flexWrap="wrap">
           {doneCount > 0 && (
             <Button size="small" variant="text" onClick={resetProgress}>
               {t('tutorial.resetProgress')}
+            </Button>
+          )}
+          {!isCapacitorNative() && (
+            <Button
+              component="a"
+              href="/downloads/VehicleCare360.apk"
+              download="VehicleCare360.apk"
+              variant="outlined"
+              size="small"
+              startIcon={<Android />}
+            >
+              {t('app.downloadApk')}
             </Button>
           )}
           <Button variant="outlined" size="small" startIcon={<Print />} onClick={() => window.print()}>

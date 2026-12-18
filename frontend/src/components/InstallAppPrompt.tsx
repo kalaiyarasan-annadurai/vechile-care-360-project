@@ -8,14 +8,18 @@ interface BeforeInstallPromptEvent extends Event {
   userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
 }
 
+export function isCapacitorNative(): boolean {
+  if (typeof window === 'undefined') return false;
+  return Boolean(
+    (window as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor?.isNativePlatform?.()
+  );
+}
+
 function isAlreadyInstalled(): boolean {
   if (typeof window === 'undefined') return true;
   const standaloneMedia = typeof window.matchMedia === 'function' && window.matchMedia('(display-mode: standalone)').matches;
   const iosStandalone = Boolean((navigator as { standalone?: boolean }).standalone);
-  const capacitorNative = Boolean(
-    (window as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor?.isNativePlatform?.()
-  );
-  return standaloneMedia || iosStandalone || capacitorNative;
+  return standaloneMedia || iosStandalone || isCapacitorNative();
 }
 
 function isIosSafari(): boolean {

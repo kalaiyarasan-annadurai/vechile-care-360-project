@@ -372,5 +372,8 @@ describe('VehicleCare 360 Frontend', () => {
     const installBtn = await screen.findByRole('button', { name: /Install App/i });
     fireEvent.click(installBtn);
     await waitFor(() => expect(promptMock).toHaveBeenCalledTimes(1));
+
+    const apkLink = screen.getByRole('link', { name: /Download Android APK/i });
+    expect(apkLink).toHaveAttribute('href', '/downloads/VehicleCare360.apk');
   });
 });

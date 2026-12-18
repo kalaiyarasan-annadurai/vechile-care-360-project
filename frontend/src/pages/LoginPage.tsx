@@ -12,7 +12,7 @@ import {
   TextField,
   Typography,
 } from '@mui/material';
-import { Translate } from '@mui/icons-material';
+import { Android, Translate } from '@mui/icons-material';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -20,7 +20,7 @@ import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '../auth/AuthContext';
 import { extractErrorMessage } from '../api/client';
-import { InstallAppBanner } from '../components/InstallAppPrompt';
+import { InstallAppBanner, isCapacitorNative } from '../components/InstallAppPrompt';
 
 const DEV_ACCOUNTS = [
   { role: 'OWNER', email: 'owner@vehiclecare360.local' },
@@ -185,6 +185,22 @@ export const LoginPage: React.FC = () => {
             </Box>
           )}
           <InstallAppBanner />
+          {!isCapacitorNative() && (
+            <Box sx={{ mt: 2, textAlign: 'center' }}>
+              <Button
+                component="a"
+                href="/downloads/VehicleCare360.apk"
+                download="VehicleCare360.apk"
+                variant="outlined"
+                size="small"
+                fullWidth
+                startIcon={<Android />}
+                sx={{ borderRadius: 3 }}
+              >
+                {t('app.downloadApk')}
+              </Button>
+            </Box>
+          )}
         </CardContent>
       </Card>
     </Box>
