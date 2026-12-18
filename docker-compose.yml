@@ -1,0 +1,71 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: vc360-postgres
+    environment:
+      POSTGRES_DB: ${DB_NAME:-vehiclecare360}
+      POSTGRES_USER: ${DB_USER:-vehiclecare}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-vehiclecare_dev_pass}
+    ports:
+      - "${DB_PORT:-5432}:5432"
+    volumes:
+      - vc360_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-vehiclecare} -d ${DB_NAME:-vehiclecare360}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  minio:
+    image: minio/minio:latest
+    container_name: vc360-minio
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${S3_ACCESS_KEY:-minioadmin}
+      MINIO_ROOT_PASSWORD: ${S3_SECRET_KEY:-minioadmin123}
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - vc360_minio:/data
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: vc360-backend
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-dev}
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_NAME: ${DB_NAME:-vehiclecare360}
+      DB_USER: ${DB_USER:-vehiclecare}
+      DB_PASSWORD: ${DB_PASSWORD:-vehiclecare_dev_pass}
+      JWT_SECRET: ${JWT_SECRET:-dev-only-change-me-secure-jwt-secret-key-256-bits-minimum-length}
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:5173,http://localhost:3000}
+      STORAGE_PROVIDER: ${STORAGE_PROVIDER:-local}
+      STORAGE_LOCAL_DIR: /app/uploads
+    ports:
+      - "8080:8080"
+    volumes:
+      - vc360_uploads:/app/uploads
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        VITE_API_BASE_URL: ${VITE_API_BASE_URL:-http://localhost:8080/api/v1}
+    container_name: vc360-frontend
+    depends_on:
+      - backend
+    ports:
+      - "3000:80"
+
+volumes:
+  vc360_pgdata:
+  vc360_minio:
+  vc360_uploads:

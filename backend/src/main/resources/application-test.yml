@@ -1,0 +1,16 @@
+spring:
+  datasource:
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${TEST_DB_NAME:vehiclecare360_test}
+    username: ${DB_USER:vehiclecare}
+    password: ${DB_PASSWORD:vehiclecare_dev_pass}
+  flyway:
+    clean-disabled: false
+
+vc360:
+  jwt:
+    secret: test-only-jwt-secret-key-with-more-than-thirty-two-characters-123456
+    access-expiration-ms: 1800000
+    refresh-expiration-ms: 604800000
+  storage:
+    provider: local
+    local-dir: /tmp/vc360-test-uploads

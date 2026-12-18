@@ -1,0 +1,40 @@
+package com.vehiclecare360.jobcard;
+
+import java.util.Map;
+import java.util.Set;
+
+public enum JobStatus {
+    DRAFT,
+    VEHICLE_RECEIVED,
+    INSPECTION_PENDING,
+    DIAGNOSIS_IN_PROGRESS,
+    ESTIMATE_PENDING,
+    WAITING_FOR_CUSTOMER_APPROVAL,
+    APPROVED,
+    REPAIR_IN_PROGRESS,
+    WAITING_FOR_PARTS,
+    QUALITY_CHECK,
+    READY_FOR_DELIVERY,
+    DELIVERED,
+    CANCELLED;
+
+    private static final Map<JobStatus, Set<JobStatus>> TRANSITIONS = Map.ofEntries(
+            Map.entry(DRAFT, Set.of(VEHICLE_RECEIVED, INSPECTION_PENDING, CANCELLED)),
+            Map.entry(VEHICLE_RECEIVED, Set.of(INSPECTION_PENDING, DIAGNOSIS_IN_PROGRESS, ESTIMATE_PENDING, CANCELLED)),
+            Map.entry(INSPECTION_PENDING, Set.of(DIAGNOSIS_IN_PROGRESS, ESTIMATE_PENDING, WAITING_FOR_CUSTOMER_APPROVAL, CANCELLED)),
+            Map.entry(DIAGNOSIS_IN_PROGRESS, Set.of(ESTIMATE_PENDING, WAITING_FOR_CUSTOMER_APPROVAL, APPROVED, REPAIR_IN_PROGRESS, CANCELLED)),
+            Map.entry(ESTIMATE_PENDING, Set.of(WAITING_FOR_CUSTOMER_APPROVAL, APPROVED, CANCELLED)),
+            Map.entry(WAITING_FOR_CUSTOMER_APPROVAL, Set.of(APPROVED, ESTIMATE_PENDING, CANCELLED)),
+            Map.entry(APPROVED, Set.of(REPAIR_IN_PROGRESS, WAITING_FOR_PARTS, QUALITY_CHECK, CANCELLED)),
+            Map.entry(REPAIR_IN_PROGRESS, Set.of(WAITING_FOR_PARTS, QUALITY_CHECK, READY_FOR_DELIVERY, CANCELLED)),
+            Map.entry(WAITING_FOR_PARTS, Set.of(REPAIR_IN_PROGRESS, QUALITY_CHECK, CANCELLED)),
+            Map.entry(QUALITY_CHECK, Set.of(REPAIR_IN_PROGRESS, READY_FOR_DELIVERY, CANCELLED)),
+            Map.entry(READY_FOR_DELIVERY, Set.of(DELIVERED, QUALITY_CHECK)),
+            Map.entry(DELIVERED, Set.of()),
+            Map.entry(CANCELLED, Set.of())
+    );
+
+    public boolean canTransitionTo(JobStatus next) {
+        return TRANSITIONS.getOrDefault(this, Set.of()).contains(next);
+    }
+}

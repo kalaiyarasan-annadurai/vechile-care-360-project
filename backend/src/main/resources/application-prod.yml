@@ -1,0 +1,35 @@
+server:
+  port: ${PORT:8080}
+  forward-headers-strategy: framework
+
+spring:
+  datasource:
+    url: ${DB_JDBC_URL}
+    username: ${DB_USER}
+    password: ${DB_PASSWORD}
+    hikari:
+      maximum-pool-size: 5
+      minimum-idle: 0
+      idle-timeout: 30000
+      max-lifetime: 600000
+      connection-timeout: 15000
+  flyway:
+    url: ${FLYWAY_JDBC_URL:${DB_JDBC_URL}}
+    user: ${DB_USER}
+    password: ${DB_PASSWORD}
+
+vc360:
+  storage:
+    provider: ${STORAGE_PROVIDER:gcs}
+    gcs-bucket: ${GCS_BUCKET:}
+  bootstrap:
+    seed-catalog: ${VC360_BOOTSTRAP_SEED_CATALOG:true}
+
+springdoc:
+  swagger-ui:
+    enabled: ${SWAGGER_ENABLED:true}
+
+logging:
+  level:
+    com.vehiclecare360: INFO
+    org.springframework.security: WARN

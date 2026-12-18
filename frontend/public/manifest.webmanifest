@@ -1,0 +1,17 @@
+{
+  "name": "VehicleCare 360",
+  "short_name": "VC360",
+  "description": "Vehicle Service Centre Management, AI Assistant, Wash & GST Billing",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0A192F",
+  "theme_color": "#0A192F",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

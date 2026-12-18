@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0A192F"/>
+      <stop offset="55%" stop-color="#0F2942"/>
+      <stop offset="100%" stop-color="#174578"/>
+    </linearGradient>
+    <linearGradient id="cyanArc" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#38BDF8"/>
+      <stop offset="100%" stop-color="#0EA5E9"/>
+    </linearGradient>
+    <linearGradient id="amberAccent" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0%" stop-color="#F59E0B"/>
+      <stop offset="100%" stop-color="#FBBF24"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="116" fill="url(#bg)"/>
+  <!-- Outer subtle ring -->
+  <circle cx="256" cy="256" r="184" fill="none" stroke="rgba(56,189,248,0.16)" stroke-width="10"/>
+  <!-- 360 dynamic open arc -->
+  <path d="M 122 178 A 156 156 0 1 1 132 350" fill="none" stroke="url(#cyanArc)" stroke-width="26" stroke-linecap="round"/>
+  <!-- Inner shield/tachometer ring -->
+  <circle cx="256" cy="256" r="98" fill="rgba(255,255,255,0.05)" stroke="rgba(255,255,255,0.16)" stroke-width="6"/>
+  <!-- Stylized wrench + precision spark / V crest -->
+  <path d="M188 228 L256 322 L348 184" fill="none" stroke="url(#amberAccent)" stroke-width="32" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Orbit dot -->
+  <circle cx="110" cy="264" r="18" fill="#F59E0B"/>
+</svg>
