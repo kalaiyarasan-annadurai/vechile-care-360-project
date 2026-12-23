@@ -29,8 +29,6 @@ import {
 import {
   Assessment,
   Build,
-  CalendarMonth,
-  Category,
   ChevronLeft,
   ChevronRight,
   Close,
@@ -38,21 +36,16 @@ import {
   DirectionsCar,
   GetApp,
   HelpOutline,
-  History,
-  Inventory2,
   LocalCarWash,
   Logout,
   MenuBook,
   Menu as MenuIcon,
-  Mic,
   Notifications,
   People,
   ReceiptLong,
-  RequestQuote,
   Search,
   Settings,
   Translate,
-  Wallet,
 } from '@mui/icons-material';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -78,20 +71,13 @@ export const AppShell: React.FC = () => {
 
   const navItems = [
     { label: t('nav.dashboard'), path: '/', icon: <Dashboard />, visible: true },
-    { label: t('nav.assistant'), path: '/assistant', icon: <Mic />, visible: true },
     { label: t('nav.vehicles'), path: '/vehicles', icon: <DirectionsCar />, visible: hasAnyPermission('VEHICLE_READ') },
     { label: t('nav.customers'), path: '/customers', icon: <People />, visible: hasAnyPermission('CUSTOMER_READ') },
     { label: t('nav.jobCards'), path: '/job-cards', icon: <Build />, visible: hasAnyPermission('JOBCARD_READ') },
     { label: t('nav.waterWash'), path: '/wash', icon: <LocalCarWash />, visible: hasAnyPermission('WASH_READ') },
-    { label: t('nav.estimates'), path: '/estimates', icon: <RequestQuote />, visible: hasAnyPermission('ESTIMATE_MANAGE') },
     { label: t('nav.invoices'), path: '/invoices', icon: <ReceiptLong />, visible: hasAnyPermission('INVOICE_READ', 'PAYMENT_RECORD') },
-    { label: t('nav.inventory'), path: '/inventory', icon: <Inventory2 />, visible: hasAnyPermission('INVENTORY_READ') },
-    { label: t('nav.expenses'), path: '/expenses', icon: <Wallet />, visible: hasAnyPermission('EXPENSE_READ') },
-    { label: t('nav.appointments'), path: '/appointments', icon: <CalendarMonth />, visible: hasAnyPermission('APPOINTMENT_MANAGE') },
     { label: t('nav.reports'), path: '/reports', icon: <Assessment />, visible: hasAnyPermission('REPORT_VIEW_FINANCIAL', 'REPORT_VIEW_OPS') },
-    { label: t('nav.catalog'), path: '/catalog', icon: <Category />, visible: hasAnyPermission('CATALOG_MANAGE') },
     { label: t('nav.settings'), path: '/settings', icon: <Settings />, visible: hasAnyPermission('BRANCH_MANAGE', 'EMPLOYEE_MANAGE', 'ORG_MANAGE') },
-    { label: t('nav.audit'), path: '/audit', icon: <History />, visible: hasAnyPermission('AUDIT_VIEW') },
     { label: t('nav.tutorial'), path: '/tutorial', icon: <MenuBook />, visible: true },
   ].filter((i) => i.visible);
 
@@ -207,8 +193,6 @@ export const AppShell: React.FC = () => {
   const bottomValue =
     location.pathname.startsWith('/job-cards')
       ? '/job-cards'
-      : location.pathname.startsWith('/assistant')
-      ? '/assistant'
       : location.pathname.startsWith('/wash')
       ? '/wash'
       : location.pathname.startsWith('/invoices')
@@ -338,20 +322,6 @@ export const AppShell: React.FC = () => {
                 <MenuItem value="en">EN</MenuItem>
                 <MenuItem value="ta">தமிழ்</MenuItem>
               </Select>
-
-              {!isMobile && (
-                <Tooltip title={t('nav.assistant')}>
-                  <IconButton
-                    onClick={() => navigate('/assistant')}
-                    size="small"
-                    color="secondary"
-                    aria-label={t('nav.assistant')}
-                    sx={{ bgcolor: 'rgba(2, 132, 199, 0.1)' }}
-                  >
-                    <Mic fontSize="small" />
-                  </IconButton>
-                </Tooltip>
-              )}
 
               {canPrompt && (
                 <Tooltip title={t('app.installApp')}>
@@ -507,27 +477,6 @@ export const AppShell: React.FC = () => {
           {hasAnyPermission('JOBCARD_READ') && (
             <BottomNavigationAction label={t('nav.jobCards')} value="/job-cards" icon={<Build />} />
           )}
-          <BottomNavigationAction
-            label="AI"
-            value="/assistant"
-            icon={
-              <Box
-                sx={{
-                  width: 34,
-                  height: 34,
-                  borderRadius: '50%',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  background: 'linear-gradient(135deg, #0B1F3A 0%, #0284C7 100%)',
-                  color: '#FFFFFF',
-                  boxShadow: '0 4px 12px rgba(2, 132, 199, 0.35)',
-                }}
-              >
-                <Mic sx={{ fontSize: 19 }} />
-              </Box>
-            }
-          />
           {hasAnyPermission('WASH_READ') && (
             <BottomNavigationAction label={t('nav.waterWash')} value="/wash" icon={<LocalCarWash />} />
           )}

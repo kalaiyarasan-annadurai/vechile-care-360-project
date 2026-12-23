@@ -22,7 +22,7 @@ import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { apiClient, extractErrorMessage, unwrap } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
-import { formatCurrency, formatDateTime } from '../utils/format';
+import { formatCurrency, formatDateTime, formatVehicleRegNo } from '../utils/format';
 
 interface WashBooking {
   id: string;
@@ -36,6 +36,7 @@ interface WashBooking {
   assignedWasherId: string | null;
   assignedWasherName: string;
   status: string;
+  price: number | null;
   totalAmount: number | null;
   invoiceId: string | null;
   receivedAt: string;
@@ -95,20 +96,22 @@ export const WaterWashPage: React.FC = () => {
         await apiClient.post('/wash-bookings', {
           washServiceId,
           vehicleId: vehicleId || null,
-          vehicleRegistrationNumber: regNo,
-          customerName: customerName || null,
-          customerMobile: customerMobile || null,
+          vehicleRegistrationNumber: formatVehicleRegNo(regNo),
+          customerName: customerName.trim() || null,
+          customerMobile: customerMobile.trim() || null,
           bookingType,
-          assignedWasherId: washerId || null,
+          assignedWasherId: washerId,
         })
       ),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['wash-bookings'] });
+      qc.invalidateQueries({ queryKey: ['dashboard-wash'] });
       setCreateOpen(false);
       setVehicleId('');
       setRegNo('');
       setCustomerName('');
       setCustomerMobile('');
+      setWasherId('');
       setErrorMsg('');
     },
     onError: (err) => setErrorMsg(extractErrorMessage(err)),
@@ -117,19 +120,25 @@ export const WaterWashPage: React.FC = () => {
   const statusMutation = useMutation({
     mutationFn: async ({ id, status }: { id: string; status: string }) =>
       apiClient.patch(`/wash-bookings/${id}/status`, { status }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['wash-bookings'] }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['wash-bookings'] });
+      qc.invalidateQueries({ queryKey: ['dashboard-wash'] });
+    },
     onError: (err) => setErrorMsg(extractErrorMessage(err)),
   });
 
   const billMutation = useMutation({
     mutationFn: async (washBookingId: string) =>
-      unwrap<{ id: string }>(await apiClient.post('/invoices', { washBookingId })),
+      unwrap<{ id: string }>(await apiClient.post('/invoices', { washBookingId, invoiceType: 'NON_GST_BILL' })),
     onSuccess: (inv) => {
       qc.invalidateQueries({ queryKey: ['wash-bookings'] });
       navigate(`/invoices?highlight=${inv.id}`);
     },
     onError: (err) => setErrorMsg(extractErrorMessage(err)),
   });
+
+  const formattedRegPreview = formatVehicleRegNo(regNo);
+  const canCreate = Boolean(washServiceId && formattedRegPreview && washerId && !createMutation.isPending);
 
   return (
     <Box>
@@ -150,6 +159,7 @@ export const WaterWashPage: React.FC = () => {
       <Grid container spacing={2}>
         {(bookings || []).map((wb) => {
           const next = WASH_FLOW[wb.status];
+          const displayAmount = wb.price !== null && wb.price !== undefined ? wb.price : wb.totalAmount;
           return (
             <Grid key={wb.id} size={{ xs: 12, sm: 6, md: 4 }}>
               <Card>
@@ -158,7 +168,7 @@ export const WaterWashPage: React.FC = () => {
                     <Chip label={wb.tokenNumber} color="primary" size="small" sx={{ fontWeight: 700 }} />
                     <Chip label={t(`wash.statuses.${wb.status}`, wb.status)} color={wb.status === 'COMPLETED' || wb.status === 'DELIVERED' ? 'success' : 'info'} size="small" />
                   </Box>
-                  <Typography variant="h6">{wb.vehicleRegistrationNumber}</Typography>
+                  <Typography variant="h6">{formatVehicleRegNo(wb.vehicleRegistrationNumber)}</Typography>
                   <Typography variant="body2" fontWeight={600}>{wb.washServiceName}</Typography>
                   <Typography variant="caption" color="text.secondary" display="block">
                     {wb.customerName || 'Walk-in'} {wb.customerMobile ? `(${wb.customerMobile})` : ''}
@@ -166,9 +176,9 @@ export const WaterWashPage: React.FC = () => {
                   <Typography variant="caption" color="text.secondary" display="block">
                     {t('wash.assignedWasher')}: {wb.assignedWasherName || 'Unassigned'} • {formatDateTime(wb.receivedAt)}
                   </Typography>
-                  {wb.totalAmount !== null && (
+                  {displayAmount !== null && displayAmount !== undefined && (
                     <Typography variant="subtitle2" color="primary.main" sx={{ mt: 1 }}>
-                      {formatCurrency(wb.totalAmount)}
+                      {formatCurrency(displayAmount)}
                     </Typography>
                   )}
 
@@ -210,7 +220,7 @@ export const WaterWashPage: React.FC = () => {
         <DialogTitle>{t('wash.newWash')}</DialogTitle>
         <DialogContent>
           <Stack spacing={2} sx={{ mt: 1 }}>
-            <TextField select label={t('wash.service')} size="small" value={washServiceId} onChange={(e) => setWashServiceId(e.target.value)}>
+            <TextField select label={`${t('wash.service')} *`} size="small" value={washServiceId} onChange={(e) => setWashServiceId(e.target.value)}>
               {services?.map((s) => <MenuItem key={s.id} value={s.id}>{s.name} — {formatCurrency(s.basePrice)}</MenuItem>)}
             </TextField>
             <TextField select label="Link Existing Vehicle (optional)" size="small" value={vehicleId} onChange={(e) => {
@@ -218,21 +228,34 @@ export const WaterWashPage: React.FC = () => {
               setVehicleId(id);
               const found = vehicles?.content.find((v) => v.id === id);
               if (found) {
-                setRegNo(found.registrationNumber);
-                setCustomerName(found.customerName);
-                setCustomerMobile(found.customerMobile);
+                setRegNo(formatVehicleRegNo(found.registrationNumber));
+                setCustomerName(found.customerName || '');
+                setCustomerMobile(found.customerMobile || '');
               }
             }}>
               <MenuItem value="">Walk-in / Unregistered</MenuItem>
-              {vehicles?.content.map((v) => <MenuItem key={v.id} value={v.id}>{v.registrationNumber} ({v.customerName})</MenuItem>)}
+              {vehicles?.content.map((v) => (
+                <MenuItem key={v.id} value={v.id}>
+                  {formatVehicleRegNo(v.registrationNumber) || 'No Reg'} ({v.customerName})
+                </MenuItem>
+              ))}
             </TextField>
-            <TextField label={t('vehicle.registrationNumber')} size="small" value={regNo} onChange={(e) => setRegNo(e.target.value)} />
+            <TextField
+              label={`${t('vehicle.registrationNumber')} *`}
+              size="small"
+              required
+              placeholder="TN 70 D 5313"
+              value={regNo}
+              onChange={(e) => setRegNo(e.target.value.toUpperCase())}
+              onBlur={() => setRegNo(formatVehicleRegNo(regNo))}
+              helperText={formattedRegPreview ? `Saved as: ${formattedRegPreview}` : 'Format: TN 70 D 5313'}
+            />
             <Grid container spacing={2}>
               <Grid size={{ xs: 6 }}>
                 <TextField label={t('customer.fullName')} size="small" fullWidth value={customerName} onChange={(e) => setCustomerName(e.target.value)} />
               </Grid>
               <Grid size={{ xs: 6 }}>
-                <TextField label={t('customer.primaryMobile')} size="small" fullWidth value={customerMobile} onChange={(e) => setCustomerMobile(e.target.value)} />
+                <TextField label={`${t('customer.primaryMobile')} (${t('jobCard.optional')})`} size="small" fullWidth value={customerMobile} onChange={(e) => setCustomerMobile(e.target.value)} />
               </Grid>
             </Grid>
             <Grid container spacing={2}>
@@ -243,8 +266,17 @@ export const WaterWashPage: React.FC = () => {
                 </TextField>
               </Grid>
               <Grid size={{ xs: 6 }}>
-                <TextField select label={t('wash.assignedWasher')} size="small" fullWidth value={washerId} onChange={(e) => setWasherId(e.target.value)}>
-                  <MenuItem value="">Unassigned</MenuItem>
+                <TextField
+                  select
+                  required
+                  label={`${t('wash.assignedWasher')} *`}
+                  size="small"
+                  fullWidth
+                  value={washerId}
+                  onChange={(e) => setWasherId(e.target.value)}
+                  error={!washerId && createMutation.isError}
+                >
+                  <MenuItem value="">Select Washer *</MenuItem>
                   {washers?.map((w) => <MenuItem key={w.id} value={w.id}>{w.fullName}</MenuItem>)}
                 </TextField>
               </Grid>
@@ -253,7 +285,7 @@ export const WaterWashPage: React.FC = () => {
         </DialogContent>
         <DialogActions>
           <Button onClick={() => setCreateOpen(false)}>{t('app.cancel')}</Button>
-          <Button variant="contained" disabled={!washServiceId || !regNo || createMutation.isPending} onClick={() => createMutation.mutate()}>
+          <Button variant="contained" disabled={!canCreate} onClick={() => createMutation.mutate()}>
             {t('app.create')}
           </Button>
         </DialogActions>

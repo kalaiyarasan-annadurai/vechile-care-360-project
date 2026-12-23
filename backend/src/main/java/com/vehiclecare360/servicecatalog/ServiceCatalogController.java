@@ -176,9 +176,7 @@ public class ServiceCatalogController {
                 .filter(BranchServicePrice::isActive)
                 .map(BranchServicePrice::getLabourPrice)
                 .orElse(s.getLabourPrice());
-        BigDecimal taxRate = s.getTaxConfigId() != null
-                ? taxRepo.findByIdAndOrganizationId(s.getTaxConfigId(), orgId).map(TaxConfiguration::getTotalRate).orElse(BigDecimal.valueOf(18))
-                : BigDecimal.valueOf(18);
+        BigDecimal taxRate = BigDecimal.ZERO;
         return new ServiceDto(
                 s.getId(), s.getCategoryId(), catName, s.getVehicleCategoryId(), s.getBrandId(), s.getModelId(),
                 s.getTaxConfigId(), taxRate, s.getServiceCode(), s.getName(), s.getDescription(),

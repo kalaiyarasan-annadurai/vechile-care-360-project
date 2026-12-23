@@ -32,7 +32,7 @@ import { useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { apiClient, extractErrorMessage, unwrap } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
-import { formatCurrency, formatDateTime } from '../utils/format';
+import { formatCurrency, formatDateTime, formatVehicleRegNo } from '../utils/format';
 
 interface VehicleDto {
   id: string;
@@ -141,7 +141,7 @@ export const VehiclesPage: React.FC = () => {
           categoryId,
           brandId,
           modelId: modelId || null,
-          registrationNumber: regNo || null,
+          registrationNumber: formatVehicleRegNo(regNo),
           currentOdometer: parseInt(odometer || '0', 10),
           colour,
           vinNumber: vinNumber || null,
@@ -190,7 +190,7 @@ export const VehiclesPage: React.FC = () => {
               <CardContent>
                 <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                   <Stack direction="row" spacing={0.5} alignItems="center">
-                    <Typography variant="subtitle1" fontWeight={700}>{v.registrationNumber || t('jobCard.notRegistered')}</Typography>
+                    <Typography variant="subtitle1" fontWeight={700}>{formatVehicleRegNo(v.registrationNumber) || t('jobCard.notRegistered')}</Typography>
                     {v.incomplete && <Chip label={t('jobCard.incompleteProfile')} size="small" color="info" variant="outlined" />}
                   </Stack>
                   <Chip label={v.categoryName} size="small" />
@@ -227,7 +227,7 @@ export const VehiclesPage: React.FC = () => {
               {vehicles.map((v) => (
                 <TableRow key={v.id} hover>
                   <TableCell sx={{ fontWeight: 700 }}>
-                    {v.registrationNumber || t('jobCard.notRegistered')}{' '}
+                    {formatVehicleRegNo(v.registrationNumber) || t('jobCard.notRegistered')}{' '}
                     {v.incomplete && <Chip label={t('jobCard.incompleteProfile')} size="small" color="info" variant="outlined" sx={{ ml: 0.5 }} />}
                   </TableCell>
                   <TableCell>{v.brandName} {v.modelName}</TableCell>
@@ -267,7 +267,16 @@ export const VehiclesPage: React.FC = () => {
             <TextField select label={t('vehicle.model')} size="small" value={modelId} onChange={(e) => setModelId(e.target.value)} disabled={!brandId}>
               {models?.map((m) => <MenuItem key={m.id} value={m.id}>{m.name}</MenuItem>)}
             </TextField>
-            <TextField label={t('vehicle.registrationNumber')} size="small" placeholder="TN 09 AB 1234" value={regNo} onChange={(e) => setRegNo(e.target.value)} />
+            <TextField
+              label={`${t('vehicle.registrationNumber')} *`}
+              required
+              size="small"
+              placeholder="TN 70 D 5313"
+              value={regNo}
+              onChange={(e) => setRegNo(e.target.value.toUpperCase())}
+              onBlur={() => setRegNo(formatVehicleRegNo(regNo))}
+              helperText={formatVehicleRegNo(regNo) ? `Saved as: ${formatVehicleRegNo(regNo)}` : 'Format: TN 70 D 5313'}
+            />
             <Grid container spacing={2}>
               <Grid size={{ xs: 6 }}>
                 <TextField label={t('vehicle.odometer')} type="number" size="small" fullWidth value={odometer} onChange={(e) => setOdometer(e.target.value)} />
@@ -281,7 +290,7 @@ export const VehiclesPage: React.FC = () => {
         </DialogContent>
         <DialogActions>
           <Button onClick={() => setCreateOpen(false)}>{t('app.cancel')}</Button>
-          <Button variant="contained" disabled={!categoryId || !brandId || createMutation.isPending} onClick={() => createMutation.mutate()}>
+          <Button variant="contained" disabled={!categoryId || !brandId || !formatVehicleRegNo(regNo) || createMutation.isPending} onClick={() => createMutation.mutate()}>
             {t('app.save')}
           </Button>
         </DialogActions>
@@ -294,7 +303,7 @@ export const VehiclesPage: React.FC = () => {
           <Box>
             <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1 }}>
               <Box>
-                <Typography variant="h6">{historyData.vehicle.registrationNumber} — {historyData.vehicle.brandName} {historyData.vehicle.modelName}</Typography>
+                <Typography variant="h6">{formatVehicleRegNo(historyData.vehicle.registrationNumber)} — {historyData.vehicle.brandName} {historyData.vehicle.modelName}</Typography>
                 <Typography variant="body2" color="text.secondary">
                   {historyData.vehicle.customerName} ({historyData.vehicle.customerMobile}) • {historyData.vehicle.currentOdometer} km
                 </Typography>

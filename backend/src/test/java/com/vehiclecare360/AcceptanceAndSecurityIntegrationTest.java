@@ -307,18 +307,18 @@ class AcceptanceAndSecurityIntegrationTest {
                         .content("{\"status\":\"READY_FOR_DELIVERY\"}"))
                 .andExpect(status().isOk());
 
-        // 9. Generate GST invoice as Cashier (600 + 1000 = 1600 taxable + 18% GST = 1888.00)
+        // 9. Generate customer bill as Cashier (600 + 1000 = 1600.00, NO GST applied)
         String invRes = mockMvc.perform(post("/api/v1/invoices")
                         .header("Authorization", "Bearer " + cashierAToken)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(String.format("{\"jobCardId\":\"%s\",\"estimateId\":\"%s\",\"invoiceType\":\"GST_TAX_INVOICE\"}", jobCardId, estimateId)))
+                        .content(String.format("{\"jobCardId\":\"%s\",\"estimateId\":\"%s\"}", jobCardId, estimateId)))
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
         JsonNode invData = objectMapper.readTree(invRes).path("data");
         String invoiceId = invData.path("id").asText();
-        assertThat(invData.path("grandTotal").decimalValue()).isEqualByComparingTo("1888.00");
-        assertThat(invData.path("cgstAmount").decimalValue()).isEqualByComparingTo("144.00");
-        assertThat(invData.path("sgstAmount").decimalValue()).isEqualByComparingTo("144.00");
+        assertThat(invData.path("grandTotal").decimalValue()).isEqualByComparingTo("1600.00");
+        assertThat(invData.path("cgstAmount").decimalValue()).isEqualByComparingTo("0.00");
+        assertThat(invData.path("sgstAmount").decimalValue()).isEqualByComparingTo("0.00");
 
         // 10 & 11. Partial payment + idempotency check + remaining payment
         mockMvc.perform(post("/api/v1/invoices/" + invoiceId + "/payments")
@@ -340,10 +340,10 @@ class AcceptanceAndSecurityIntegrationTest {
                         .header("Authorization", "Bearer " + cashierAToken)
                         .header("Idempotency-Key", "pay-2-key")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"paymentMethod\":\"CASH\",\"amount\":888.00}"))
+                        .content("{\"paymentMethod\":\"CASH\",\"amount\":600.00}"))
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
-        assertThat(objectMapper.readTree(pay2Res).path("data").path("amount").decimalValue()).isEqualByComparingTo("888.00");
+        assertThat(objectMapper.readTree(pay2Res).path("data").path("amount").decimalValue()).isEqualByComparingTo("600.00");
 
         String invAfterPay = mockMvc.perform(get("/api/v1/invoices/" + invoiceId)
                         .header("Authorization", "Bearer " + cashierAToken))

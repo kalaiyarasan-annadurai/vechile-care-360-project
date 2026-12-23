@@ -109,12 +109,13 @@ public class JobCardService {
     }
 
     @Transactional(readOnly = true)
-    public Page<JobCardSummaryDto> list(String status, UUID mechanicId, String query, int page, int size) {
+    public Page<JobCardSummaryDto> list(String status, String stateGroup, UUID mechanicId, String query, int page, int size) {
         UUID orgId = TenantContext.getOrganizationId();
         UUID branchId = TenantContext.getBranchId();
         String raw = query != null ? query.trim() : "";
         String norm = Vehicle.normalizeRegNo(raw);
-        return jobCardRepo.searchBranchJobs(orgId, branchId, status, mechanicId, raw, norm, PageRequest.of(page, Math.min(size, 100)))
+        String group = stateGroup != null ? stateGroup.trim().toUpperCase() : "";
+        return jobCardRepo.searchBranchJobs(orgId, branchId, status, group, mechanicId, raw, norm, PageRequest.of(page, Math.min(size, 100)))
                 .map(this::toSummary);
     }
 
@@ -151,15 +152,19 @@ public class JobCardService {
         } else if ("QUICK_REGISTER".equals(custMode)) {
             CustomerIntake ci = requireCustomerIntake(req.customerInput());
             String mobile = normalizeMobile(ci.primaryMobile());
-            var existingCust = customerRepo.findByOrganizationIdAndPrimaryMobile(orgId, mobile);
-            if (existingCust.isPresent()) {
-                if (Boolean.TRUE.equals(ci.useExistingIfDuplicate())) {
-                    customer = existingCust.get();
+            if (mobile != null) {
+                var existingCust = customerRepo.findByOrganizationIdAndPrimaryMobile(orgId, mobile);
+                if (existingCust.isPresent()) {
+                    if (Boolean.TRUE.equals(ci.useExistingIfDuplicate())) {
+                        customer = existingCust.get();
+                    } else {
+                        throw new ConflictException("A customer with mobile number " + mobile + " already exists: " + existingCust.get().getFullName());
+                    }
                 } else {
-                    throw new ConflictException("A customer with mobile number " + mobile + " already exists: " + existingCust.get().getFullName());
+                    customer = createQuickCustomer(orgId, branchId, ci, mobile);
                 }
             } else {
-                customer = createQuickCustomer(orgId, branchId, ci, mobile);
+                customer = createQuickCustomer(orgId, branchId, ci, null);
             }
         } else if ("JOB_CARD_ONLY".equals(custMode)) {
             requireCustomerIntake(req.customerInput());
@@ -197,15 +202,17 @@ public class JobCardService {
             }
         } else if ("QUICK_REGISTER".equals(vehMode)) {
             VehicleIntake vi = req.vehicleInput();
-            if (vi == null || vi.categoryId() == null || vi.brandId() == null) {
+            if (vi == null || isBlank(vi.registrationNumber())) {
+                throw new BusinessException("REG_REQUIRED", "Vehicle registration number is required");
+            }
+            if (vi.categoryId() == null || vi.brandId() == null) {
                 throw new BusinessException("VEHICLE_DETAILS_REQUIRED", "Vehicle category and manufacturer/brand are required for quick vehicle registration");
             }
             vehicle = createQuickVehicle(orgId, customer != null ? customer.getId() : null, vi);
         } else if ("JOB_CARD_ONLY".equals(vehMode)) {
             VehicleIntake vi = req.vehicleInput();
-            if (vi == null || (vi.categoryId() == null && isBlank(vi.categoryName())
-                    && vi.brandId() == null && isBlank(vi.brandName()) && isBlank(vi.registrationNumber()))) {
-                throw new BusinessException("VEHICLE_DETAILS_REQUIRED", "Provide at least vehicle category, brand, or registration number");
+            if (vi == null || isBlank(vi.registrationNumber())) {
+                throw new BusinessException("REG_REQUIRED", "Vehicle registration number is required");
             }
         } else {
             throw new BusinessException("INVALID_VEHICLE_MODE", "Unsupported vehicleMode: " + vehMode);
@@ -266,19 +273,17 @@ public class JobCardService {
         if (req.serviceTypeId() != null) {
             ServiceItem svc = serviceItemRepo.findByIdAndOrganizationId(req.serviceTypeId(), orgId)
                     .orElseThrow(() -> new ResourceNotFoundException("Service type not found"));
-            BigDecimal taxRate = svc.getTaxConfigId() != null
-                    ? taxRepo.findByIdAndOrganizationId(svc.getTaxConfigId(), orgId).map(TaxConfiguration::getTotalRate).orElse(BigDecimal.valueOf(18))
-                    : BigDecimal.valueOf(18);
             JobCardLabour labour = new JobCardLabour();
             labour.setOrganizationId(orgId);
             labour.setBranchId(branchId);
             labour.setJobCardId(jc.getId());
             labour.setServiceId(svc.getId());
+            labour.setWorkCategory("LABOUR");
             labour.setDescription(svc.getName());
             labour.setMechanicId(jc.getAssignedMechanicId());
             labour.setHours(BigDecimal.ONE);
             labour.setUnitPrice(svc.getLabourPrice());
-            labour.setTaxRate(taxRate);
+            labour.setTaxRate(BigDecimal.ZERO);
             labour.setTotalAmount(svc.getLabourPrice().setScale(2, RoundingMode.HALF_UP));
             labourRepo.save(labour);
             recalculateEstimate(jc);
@@ -316,11 +321,11 @@ public class JobCardService {
         } else {
             String fullName = !isBlank(req.fullName()) ? req.fullName().trim() : jc.getCustomerNameSnapshot();
             String rawMobile = !isBlank(req.primaryMobile()) ? req.primaryMobile() : jc.getCustomerMobileSnapshot();
-            if (isBlank(fullName) || isBlank(rawMobile)) {
-                throw new BusinessException("CUSTOMER_REQUIRED", "Name and mobile number are required to register customer");
+            if (isBlank(fullName)) {
+                throw new BusinessException("CUSTOMER_REQUIRED", "Customer name is required to register customer");
             }
             String mobile = normalizeMobile(rawMobile);
-            var dup = customerRepo.findByOrganizationIdAndPrimaryMobile(orgId, mobile);
+            var dup = mobile != null ? customerRepo.findByOrganizationIdAndPrimaryMobile(orgId, mobile) : Optional.<Customer>empty();
             if (dup.isPresent()) {
                 if (Boolean.TRUE.equals(req.useExistingIfDuplicate())) {
                     target = dup.get();
@@ -576,34 +581,46 @@ public class JobCardService {
     }
 
     @Transactional
-    public JobCardDetailDto issuePart(UUID id, UUID sparePartId, BigDecimal quantity, BigDecimal overrideUnitPrice) {
+    public JobCardDetailDto issuePart(UUID id, UUID sparePartId, String manualPartName, BigDecimal quantity, BigDecimal overrideUnitPrice) {
         UUID orgId = TenantContext.getOrganizationId();
         JobCard jc = jobCardRepo.findByIdAndOrganizationId(id, orgId)
                 .orElseThrow(() -> new ResourceNotFoundException("Job card not found"));
 
-        SparePart sp = sparePartRepo.findByIdAndOrganizationId(sparePartId, orgId)
-                .orElseThrow(() -> new ResourceNotFoundException("Spare part not found"));
+        BigDecimal qty = quantity != null ? quantity : BigDecimal.ONE;
+        String partName;
+        BigDecimal unitPrice;
 
-        inventoryService.recordMovement(
-                orgId, jc.getBranchId(), sparePartId, "ISSUE", quantity, sp.getPurchasePrice(),
-                "JOB_CARD", jc.getId(), null, null, "Issued to " + jc.getJobCardNumber()
-        );
+        if (sparePartId != null) {
+            SparePart sp = sparePartRepo.findByIdAndOrganizationId(sparePartId, orgId)
+                    .orElseThrow(() -> new ResourceNotFoundException("Spare part not found"));
+            inventoryService.recordMovement(
+                    orgId, jc.getBranchId(), sparePartId, "ISSUE", qty, sp.getPurchasePrice(),
+                    "JOB_CARD", jc.getId(), null, null, "Issued to " + jc.getJobCardNumber()
+            );
+            partName = !isBlank(manualPartName) ? manualPartName.trim() : sp.getName();
+            unitPrice = overrideUnitPrice != null ? overrideUnitPrice : sp.getSellingPrice();
+        } else {
+            if (isBlank(manualPartName)) {
+                throw new BusinessException("PART_NAME_REQUIRED", "Enter a spare part name or select one from suggestions");
+            }
+            partName = manualPartName.trim();
+            unitPrice = overrideUnitPrice != null ? overrideUnitPrice : BigDecimal.ZERO;
+        }
 
-        BigDecimal unitPrice = overrideUnitPrice != null ? overrideUnitPrice : sp.getSellingPrice();
-        BigDecimal taxRate = sp.getTaxConfigId() != null
-                ? taxRepo.findByIdAndOrganizationId(sp.getTaxConfigId(), orgId).map(TaxConfiguration::getTotalRate).orElse(BigDecimal.valueOf(18))
-                : BigDecimal.valueOf(18);
-        BigDecimal total = unitPrice.multiply(quantity).setScale(2, RoundingMode.HALF_UP);
+        if (unitPrice.compareTo(BigDecimal.ZERO) < 0) {
+            throw new BusinessException("INVALID_PRICE", "Price cannot be negative");
+        }
+        BigDecimal total = unitPrice.multiply(qty).setScale(2, RoundingMode.HALF_UP);
 
         JobCardPart jcp = new JobCardPart();
         jcp.setOrganizationId(orgId);
         jcp.setBranchId(jc.getBranchId());
         jcp.setJobCardId(jc.getId());
-        jcp.setSparePartId(sp.getId());
-        jcp.setPartNameSnapshot(sp.getPartCode() + " - " + sp.getName());
-        jcp.setQuantity(quantity);
-        jcp.setUnitPrice(unitPrice);
-        jcp.setTaxRate(taxRate);
+        jcp.setSparePartId(sparePartId);
+        jcp.setPartNameSnapshot(partName);
+        jcp.setQuantity(qty);
+        jcp.setUnitPrice(unitPrice.setScale(2, RoundingMode.HALF_UP));
+        jcp.setTaxRate(BigDecimal.ZERO);
         jcp.setTotalAmount(total);
         jcp.setIssuedBy(TenantContext.getUserId());
         partRepo.save(jcp);
@@ -613,23 +630,32 @@ public class JobCardService {
     }
 
     @Transactional
-    public JobCardDetailDto addLabour(UUID id, UUID serviceId, String description, BigDecimal hours, BigDecimal unitPrice) {
+    public JobCardDetailDto addLabour(UUID id, UUID serviceId, String workCategory, String description, BigDecimal hours, BigDecimal unitPrice) {
         UUID orgId = TenantContext.getOrganizationId();
         JobCard jc = jobCardRepo.findByIdAndOrganizationId(id, orgId)
                 .orElseThrow(() -> new ResourceNotFoundException("Job card not found"));
 
+        String cat = workCategory != null && !workCategory.isBlank() ? workCategory.trim().toUpperCase() : "LABOUR";
+        if (!Set.of("LABOUR", "WELDING", "ENGINEERING").contains(cat)) {
+            cat = "LABOUR";
+        }
+
         String desc = description;
         BigDecimal price = unitPrice;
-        BigDecimal taxRate = BigDecimal.valueOf(18);
         if (serviceId != null) {
             ServiceItem si = serviceItemRepo.findByIdAndOrganizationId(serviceId, orgId)
                     .orElseThrow(() -> new ResourceNotFoundException("Service not found"));
-            if (desc == null || desc.isBlank()) desc = si.getName();
+            if (isBlank(desc)) desc = si.getName();
             if (price == null) price = si.getLabourPrice();
-            if (si.getTaxConfigId() != null) {
-                taxRate = taxRepo.findByIdAndOrganizationId(si.getTaxConfigId(), orgId)
-                        .map(TaxConfiguration::getTotalRate).orElse(BigDecimal.valueOf(18));
-            }
+        }
+        if (isBlank(desc)) {
+            throw new BusinessException("DESCRIPTION_REQUIRED", "Work description is required");
+        }
+        if (price == null) {
+            price = BigDecimal.ZERO;
+        }
+        if (price.compareTo(BigDecimal.ZERO) < 0) {
+            throw new BusinessException("INVALID_PRICE", "Price cannot be negative");
         }
         BigDecimal hrs = hours != null ? hours : BigDecimal.ONE;
         BigDecimal total = price.multiply(hrs).setScale(2, RoundingMode.HALF_UP);
@@ -639,16 +665,136 @@ public class JobCardService {
         jcl.setBranchId(jc.getBranchId());
         jcl.setJobCardId(jc.getId());
         jcl.setServiceId(serviceId);
+        jcl.setWorkCategory(cat);
         jcl.setDescription(desc.trim());
         jcl.setMechanicId(jc.getAssignedMechanicId());
         jcl.setHours(hrs);
-        jcl.setUnitPrice(price);
-        jcl.setTaxRate(taxRate);
+        jcl.setUnitPrice(price.setScale(2, RoundingMode.HALF_UP));
+        jcl.setTaxRate(BigDecimal.ZERO);
         jcl.setTotalAmount(total);
         labourRepo.save(jcl);
 
         recalculateEstimate(jc);
         return buildDetail(jc);
+    }
+
+    @Transactional
+    public JobCardDetailDto toggleComplaintComplete(UUID jobCardId, UUID complaintId, boolean completed) {
+        UUID orgId = TenantContext.getOrganizationId();
+        JobCard jc = jobCardRepo.findByIdAndOrganizationId(jobCardId, orgId)
+                .orElseThrow(() -> new ResourceNotFoundException("Job card not found"));
+        JobCardComplaint c = complaintRepo.findById(complaintId)
+                .filter(x -> x.getJobCardId().equals(jc.getId()) && x.getOrganizationId().equals(orgId))
+                .orElseThrow(() -> new ResourceNotFoundException("Complaint not found"));
+        c.setCompleted(completed);
+        c.setCompletedAt(completed ? Instant.now() : null);
+        complaintRepo.save(c);
+        return buildDetail(jc);
+    }
+
+    @Transactional
+    public JobCardDetailDto deleteComplaint(UUID jobCardId, UUID complaintId) {
+        UUID orgId = TenantContext.getOrganizationId();
+        JobCard jc = jobCardRepo.findByIdAndOrganizationId(jobCardId, orgId)
+                .orElseThrow(() -> new ResourceNotFoundException("Job card not found"));
+        JobCardComplaint c = complaintRepo.findById(complaintId)
+                .filter(x -> x.getJobCardId().equals(jc.getId()) && x.getOrganizationId().equals(orgId))
+                .orElseThrow(() -> new ResourceNotFoundException("Complaint not found"));
+        complaintRepo.delete(c);
+        return buildDetail(jc);
+    }
+
+    @Transactional
+    public JobCardDetailDto togglePartComplete(UUID jobCardId, UUID partId, boolean completed) {
+        UUID orgId = TenantContext.getOrganizationId();
+        JobCard jc = jobCardRepo.findByIdAndOrganizationId(jobCardId, orgId)
+                .orElseThrow(() -> new ResourceNotFoundException("Job card not found"));
+        JobCardPart p = partRepo.findById(partId)
+                .filter(x -> x.getJobCardId().equals(jc.getId()) && x.getOrganizationId().equals(orgId))
+                .orElseThrow(() -> new ResourceNotFoundException("Part item not found"));
+        p.setCompleted(completed);
+        p.setCompletedAt(completed ? Instant.now() : null);
+        partRepo.save(p);
+        return buildDetail(jc);
+    }
+
+    @Transactional
+    public JobCardDetailDto deletePart(UUID jobCardId, UUID partId) {
+        UUID orgId = TenantContext.getOrganizationId();
+        JobCard jc = jobCardRepo.findByIdAndOrganizationId(jobCardId, orgId)
+                .orElseThrow(() -> new ResourceNotFoundException("Job card not found"));
+        JobCardPart p = partRepo.findById(partId)
+                .filter(x -> x.getJobCardId().equals(jc.getId()) && x.getOrganizationId().equals(orgId))
+                .orElseThrow(() -> new ResourceNotFoundException("Part item not found"));
+        partRepo.delete(p);
+        recalculateEstimate(jc);
+        return buildDetail(jc);
+    }
+
+    @Transactional
+    public JobCardDetailDto toggleLabourComplete(UUID jobCardId, UUID labourId, boolean completed) {
+        UUID orgId = TenantContext.getOrganizationId();
+        JobCard jc = jobCardRepo.findByIdAndOrganizationId(jobCardId, orgId)
+                .orElseThrow(() -> new ResourceNotFoundException("Job card not found"));
+        JobCardLabour l = labourRepo.findById(labourId)
+                .filter(x -> x.getJobCardId().equals(jc.getId()) && x.getOrganizationId().equals(orgId))
+                .orElseThrow(() -> new ResourceNotFoundException("Work item not found"));
+        l.setCompleted(completed);
+        l.setCompletedAt(completed ? Instant.now() : null);
+        labourRepo.save(l);
+        return buildDetail(jc);
+    }
+
+    @Transactional
+    public JobCardDetailDto deleteLabour(UUID jobCardId, UUID labourId) {
+        UUID orgId = TenantContext.getOrganizationId();
+        JobCard jc = jobCardRepo.findByIdAndOrganizationId(jobCardId, orgId)
+                .orElseThrow(() -> new ResourceNotFoundException("Job card not found"));
+        JobCardLabour l = labourRepo.findById(labourId)
+                .filter(x -> x.getJobCardId().equals(jc.getId()) && x.getOrganizationId().equals(orgId))
+                .orElseThrow(() -> new ResourceNotFoundException("Work item not found"));
+        labourRepo.delete(l);
+        recalculateEstimate(jc);
+        return buildDetail(jc);
+    }
+
+    @Transactional(readOnly = true)
+    public ItemSuggestionsDto getSuggestions() {
+        UUID orgId = TenantContext.getOrganizationId();
+        Map<String, SuggestionOption> partsMap = new LinkedHashMap<>();
+        sparePartRepo.findByOrganizationIdOrderByNameAsc(orgId).forEach(sp ->
+                partsMap.put(sp.getName().toLowerCase(), new SuggestionOption(sp.getName(), sp.getSellingPrice(), sp.getId())));
+        partRepo.findAll().stream()
+                .filter(p -> p.getOrganizationId().equals(orgId) && p.getPartNameSnapshot() != null)
+                .forEach(p -> partsMap.putIfAbsent(p.getPartNameSnapshot().toLowerCase(),
+                        new SuggestionOption(p.getPartNameSnapshot(), p.getUnitPrice(), null)));
+
+        Map<String, SuggestionOption> labourMap = new LinkedHashMap<>();
+        Map<String, SuggestionOption> weldingMap = new LinkedHashMap<>();
+        Map<String, SuggestionOption> engineeringMap = new LinkedHashMap<>();
+
+        serviceItemRepo.findByOrganizationIdOrderByNameAsc(orgId).forEach(si ->
+                labourMap.put(si.getName().toLowerCase(), new SuggestionOption(si.getName(), si.getLabourPrice(), si.getId())));
+
+        labourRepo.findAll().stream()
+                .filter(l -> l.getOrganizationId().equals(orgId) && l.getDescription() != null)
+                .forEach(l -> {
+                    String cat = l.getWorkCategory() != null ? l.getWorkCategory().toUpperCase() : "LABOUR";
+                    Map<String, SuggestionOption> target = switch (cat) {
+                        case "WELDING" -> weldingMap;
+                        case "ENGINEERING" -> engineeringMap;
+                        default -> labourMap;
+                    };
+                    target.putIfAbsent(l.getDescription().toLowerCase(),
+                            new SuggestionOption(l.getDescription(), l.getUnitPrice(), null));
+                });
+
+        return new ItemSuggestionsDto(
+                new ArrayList<>(partsMap.values()),
+                new ArrayList<>(weldingMap.values()),
+                new ArrayList<>(engineeringMap.values()),
+                new ArrayList<>(labourMap.values())
+        );
     }
 
     @Transactional
@@ -693,12 +839,11 @@ public class JobCardService {
     }
 
     private CustomerIntake requireCustomerIntake(CustomerIntake ci) {
-        if (ci == null || isBlank(ci.fullName()) || isBlank(ci.primaryMobile())) {
-            throw new BusinessException("CUSTOMER_NAME_MOBILE_REQUIRED",
-                    "Customer name and mobile number are required");
+        if (ci == null || isBlank(ci.fullName())) {
+            throw new BusinessException("CUSTOMER_NAME_REQUIRED", "Customer name is required");
         }
         String mobile = normalizeMobile(ci.primaryMobile());
-        if (mobile.length() < 8 || mobile.length() > 18) {
+        if (mobile != null && (mobile.length() < 8 || mobile.length() > 18)) {
             throw new BusinessException("INVALID_MOBILE", "Enter a valid mobile number (8-18 digits)");
         }
         return ci;
@@ -756,7 +901,7 @@ public class JobCardService {
         v.setCategoryId(vi.categoryId());
         v.setBrandId(vi.brandId());
         v.setModelId(vi.modelId());
-        v.setRegistrationNumber(!norm.isBlank() ? vi.registrationNumber().trim().toUpperCase() : null);
+        v.setRegistrationNumber(Vehicle.formatRegNo(vi.registrationNumber()));
         v.setRegistrationNumberNormalized(!norm.isBlank() ? norm : null);
         v.setVariant(!isBlank(vi.variant()) ? vi.variant().trim() : null);
         v.setManufacturingYear(vi.manufacturingYear());
@@ -809,7 +954,7 @@ public class JobCardService {
             jc.setVehicleModelSnapshot(vehicle.getModelId() != null
                     ? modelRepo.findById(vehicle.getModelId()).map(VehicleModel::getName).orElse(null)
                     : (vi != null && !isBlank(vi.modelName()) ? vi.modelName().trim() : null));
-            jc.setVehicleRegistrationSnapshot(vehicle.getRegistrationNumber());
+            jc.setVehicleRegistrationSnapshot(Vehicle.formatRegNo(vehicle.getRegistrationNumber()));
             jc.setVehicleRegistrationNormalized(vehicle.getRegistrationNumberNormalized());
             jc.setVehicleVariantSnapshot(vehicle.getVariant());
             jc.setVehicleYearSnapshot(vehicle.getManufacturingYear());
@@ -834,7 +979,7 @@ public class JobCardService {
             jc.setVehicleBrandSnapshot(brandName);
             jc.setVehicleModelSnapshot(modelName);
             if (!isBlank(vi.registrationNumber())) {
-                String reg = vi.registrationNumber().trim().toUpperCase();
+                String reg = Vehicle.formatRegNo(vi.registrationNumber());
                 String norm = Vehicle.normalizeRegNo(reg);
                 jc.setVehicleRegistrationSnapshot(reg);
                 jc.setVehicleRegistrationNormalized(!norm.isBlank() ? norm : null);
@@ -849,7 +994,9 @@ public class JobCardService {
     }
 
     private String normalizeMobile(String raw) {
-        return raw.replaceAll("[^0-9+]", "");
+        if (raw == null || raw.isBlank()) return null;
+        String cleaned = raw.replaceAll("[^0-9+]", "");
+        return cleaned.isBlank() ? null : cleaned;
     }
 
     private boolean isBlank(String s) {
@@ -893,8 +1040,8 @@ public class JobCardService {
                 ? (v.getModelId() != null ? modelRepo.findById(v.getModelId()).map(VehicleModel::getName).orElse("") : "")
                 : (jc.getVehicleModelSnapshot() != null ? jc.getVehicleModelSnapshot() : "");
         String regNo = v != null
-                ? (v.getRegistrationNumber() != null ? v.getRegistrationNumber() : "Unregistered")
-                : (jc.getVehicleRegistrationSnapshot() != null ? jc.getVehicleRegistrationSnapshot() : "Unregistered");
+                ? (v.getRegistrationNumber() != null ? Vehicle.formatRegNo(v.getRegistrationNumber()) : "Unregistered")
+                : (jc.getVehicleRegistrationSnapshot() != null ? Vehicle.formatRegNo(jc.getVehicleRegistrationSnapshot()) : "Unregistered");
         String mechName = jc.getAssignedMechanicId() != null
                 ? userRepo.findById(jc.getAssignedMechanicId()).map(User::getFullName).orElse("")
                 : "";
@@ -926,7 +1073,7 @@ public class JobCardService {
                 .forEach(u -> userNames.put(u.getId(), u.getFullName()));
 
         var complaints = complaintRepo.findByJobCardIdOrderByCreatedAtAsc(jc.getId()).stream()
-                .map(c -> new ComplaintDto(c.getId(), c.getComplaintText(), c.getSeverity(), c.getCreatedAt())).toList();
+                .map(c -> new ComplaintDto(c.getId(), c.getComplaintText(), c.getSeverity(), c.isCompleted(), c.getCompletedAt(), c.getCreatedAt())).toList();
         var inspections = inspectionRepo.findByJobCardIdOrderByInspectedAtDesc(jc.getId()).stream()
                 .map(i -> new InspectionDto(i.getId(), i.getFindings(), i.getChecklistJson(),
                         userNames.getOrDefault(i.getInspectorId(), ""), i.getInspectedAt())).toList();
@@ -938,14 +1085,27 @@ public class JobCardService {
                 .map(r -> new RepairDto(r.getId(), r.getDiagnosisId(), r.getDescription(), r.getAdditionalFindings(),
                         r.getQualityCheckNotes(), r.getWarrantyInfo(),
                         userNames.getOrDefault(r.getMechanicId(), ""), r.getCompletedAt(), r.getCreatedAt())).toList();
-        var parts = partRepo.findByJobCardIdOrderByIssuedAtAsc(jc.getId()).stream()
+        var partEntities = partRepo.findByJobCardIdOrderByIssuedAtAsc(jc.getId());
+        var parts = partEntities.stream()
                 .map(p -> new PartLineDto(p.getId(), p.getSparePartId(), p.getPartNameSnapshot(), p.getQuantity(),
-                        showMoney ? p.getUnitPrice() : null, showMoney ? p.getTaxRate() : null,
-                        showMoney ? p.getTotalAmount() : null, p.getIssuedAt())).toList();
-        var labour = labourRepo.findByJobCardIdOrderByCreatedAtAsc(jc.getId()).stream()
-                .map(l -> new LabourLineDto(l.getId(), l.getServiceId(), l.getDescription(), l.getHours(),
-                        showMoney ? l.getUnitPrice() : null, showMoney ? l.getTaxRate() : null,
-                        showMoney ? l.getTotalAmount() : null)).toList();
+                        showMoney ? p.getUnitPrice() : null, showMoney ? BigDecimal.ZERO : null,
+                        showMoney ? p.getTotalAmount() : null, p.isCompleted(), p.getCompletedAt(), p.getIssuedAt())).toList();
+        var labourEntities = labourRepo.findByJobCardIdOrderByCreatedAtAsc(jc.getId());
+        var labour = labourEntities.stream()
+                .map(l -> new LabourLineDto(l.getId(), l.getServiceId(),
+                        l.getWorkCategory() != null ? l.getWorkCategory() : "LABOUR",
+                        l.getDescription(), l.getHours(),
+                        showMoney ? l.getUnitPrice() : null, showMoney ? BigDecimal.ZERO : null,
+                        showMoney ? l.getTotalAmount() : null, l.isCompleted(), l.getCompletedAt())).toList();
+
+        BigDecimal partsTotal = partEntities.stream().map(JobCardPart::getTotalAmount).reduce(BigDecimal.ZERO, BigDecimal::add).setScale(2, RoundingMode.HALF_UP);
+        BigDecimal weldingTotal = labourEntities.stream().filter(l -> "WELDING".equalsIgnoreCase(l.getWorkCategory()))
+                .map(JobCardLabour::getTotalAmount).reduce(BigDecimal.ZERO, BigDecimal::add).setScale(2, RoundingMode.HALF_UP);
+        BigDecimal engineeringTotal = labourEntities.stream().filter(l -> "ENGINEERING".equalsIgnoreCase(l.getWorkCategory()))
+                .map(JobCardLabour::getTotalAmount).reduce(BigDecimal.ZERO, BigDecimal::add).setScale(2, RoundingMode.HALF_UP);
+        BigDecimal labourTotal = labourEntities.stream().filter(l -> l.getWorkCategory() == null || "LABOUR".equalsIgnoreCase(l.getWorkCategory()))
+                .map(JobCardLabour::getTotalAmount).reduce(BigDecimal.ZERO, BigDecimal::add).setScale(2, RoundingMode.HALF_UP);
+        BigDecimal grandTotal = partsTotal.add(weldingTotal).add(engineeringTotal).add(labourTotal).setScale(2, RoundingMode.HALF_UP);
         var timeline = statusHistoryRepo.findByJobCardIdOrderByChangedAtDesc(jc.getId()).stream()
                 .map(h -> new StatusHistoryDto(h.getId(), h.getFromStatus(), h.getToStatus(),
                         userNames.getOrDefault(h.getChangedBy(), "System"), h.getRemarks(), h.getChangedAt())).toList();
@@ -973,7 +1133,12 @@ public class JobCardService {
                 jc.getInitialInspectionNotes(), jc.getEstimatedDeliveryAt(), jc.getApprovedByName(),
                 jc.getApprovedAt(), jc.isOwnershipMismatchOverride(), jc.getOwnershipMismatchReason(),
                 custSnap, vehSnap,
-                complaints, inspections, diagnoses, repairs, parts, labour, timeline, attachments
+                complaints, inspections, diagnoses, repairs, parts, labour, timeline, attachments,
+                showMoney ? partsTotal : null,
+                showMoney ? weldingTotal : null,
+                showMoney ? engineeringTotal : null,
+                showMoney ? labourTotal : null,
+                showMoney ? grandTotal : null
         );
     }
 
@@ -1053,7 +1218,7 @@ public class JobCardService {
             String approvalStatus, String status, Instant arrivalAt, Instant deliveredAt
     ) {}
 
-    public record ComplaintDto(UUID id, String complaintText, String severity, Instant createdAt) {}
+    public record ComplaintDto(UUID id, String complaintText, String severity, boolean completed, Instant completedAt, Instant createdAt) {}
     public record InspectionDto(UUID id, String findings, String checklistJson, String inspectorName, Instant inspectedAt) {}
     public record DiagnosisDto(UUID id, int versionNumber, UUID parentDiagnosisId, String title, String details,
                                String confidenceStatus, String diagnosedByName, Instant diagnosedAt) {}
@@ -1061,9 +1226,18 @@ public class JobCardService {
                             String qualityCheckNotes, String warrantyInfo, String mechanicName,
                             Instant completedAt, Instant createdAt) {}
     public record PartLineDto(UUID id, UUID sparePartId, String partName, BigDecimal quantity,
-                              BigDecimal unitPrice, BigDecimal taxRate, BigDecimal totalAmount, Instant issuedAt) {}
-    public record LabourLineDto(UUID id, UUID serviceId, String description, BigDecimal hours,
-                                BigDecimal unitPrice, BigDecimal taxRate, BigDecimal totalAmount) {}
+                              BigDecimal unitPrice, BigDecimal taxRate, BigDecimal totalAmount,
+                              boolean completed, Instant completedAt, Instant issuedAt) {}
+    public record LabourLineDto(UUID id, UUID serviceId, String workCategory, String description, BigDecimal hours,
+                                BigDecimal unitPrice, BigDecimal taxRate, BigDecimal totalAmount,
+                                boolean completed, Instant completedAt) {}
+    public record SuggestionOption(String label, BigDecimal price, UUID catalogId) {}
+    public record ItemSuggestionsDto(
+            List<SuggestionOption> parts,
+            List<SuggestionOption> welding,
+            List<SuggestionOption> engineering,
+            List<SuggestionOption> labour
+    ) {}
     public record StatusHistoryDto(UUID id, String fromStatus, String toStatus, String changedByName, String remarks, Instant changedAt) {}
     public record AttachmentMeta(UUID id, String fileName, String contentType, long fileSize, Instant createdAt) {}
 
@@ -1074,6 +1248,8 @@ public class JobCardService {
             CustomerSnapshotDto customerSnapshot, VehicleSnapshotDto vehicleSnapshot,
             List<ComplaintDto> complaints, List<InspectionDto> inspections, List<DiagnosisDto> diagnoses,
             List<RepairDto> repairs, List<PartLineDto> parts, List<LabourLineDto> labour,
-            List<StatusHistoryDto> timeline, List<AttachmentMeta> attachments
+            List<StatusHistoryDto> timeline, List<AttachmentMeta> attachments,
+            BigDecimal partsTotal, BigDecimal weldingTotal, BigDecimal engineeringTotal,
+            BigDecimal labourTotal, BigDecimal grandTotal
     ) {}
 }

@@ -20,7 +20,7 @@ public class Customer {
     @Column(name = "full_name", nullable = false, length = 160)
     private String fullName;
 
-    @Column(name = "primary_mobile", nullable = false, length = 20)
+    @Column(name = "primary_mobile", length = 20)
     private String primaryMobile;
 
     @Column(name = "alt_mobile", length = 20)

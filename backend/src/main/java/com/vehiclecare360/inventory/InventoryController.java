@@ -215,9 +215,7 @@ public class InventoryController {
     }
 
     private SparePartDto toPartDto(SparePart p, UUID orgId) {
-        BigDecimal taxRate = p.getTaxConfigId() != null
-                ? taxRepo.findByIdAndOrganizationId(p.getTaxConfigId(), orgId).map(TaxConfiguration::getTotalRate).orElse(BigDecimal.valueOf(18))
-                : BigDecimal.valueOf(18);
+        BigDecimal taxRate = BigDecimal.ZERO;
         return new SparePartDto(
                 p.getId(), p.getPartCode(), p.getBarcode(), p.getName(), p.getManufacturer(), p.getBrand(),
                 p.getCompatibleModels(), p.getTaxConfigId(), taxRate, p.getPurchasePrice(), p.getSellingPrice(),

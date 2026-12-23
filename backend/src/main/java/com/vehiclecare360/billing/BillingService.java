@@ -128,7 +128,7 @@ public class BillingService {
         BigDecimal grandTotal = BigDecimal.ZERO;
 
         for (LineInput in : inputs) {
-            var calc = GstCalculator.computeLine(in.quantity(), in.unitPrice(), in.discountAmount(), in.taxRate(), false, false);
+            var calc = GstCalculator.computeLine(in.quantity(), in.unitPrice(), in.discountAmount(), BigDecimal.ZERO, true, false);
             EstimateItem ei = new EstimateItem();
             ei.setEstimate(est);
             ei.setItemType(in.itemType() != null ? in.itemType().toUpperCase() : "SERVICE");
@@ -230,9 +230,9 @@ public class BillingService {
             vehicleId = wb.getVehicleId();
             if (inputs.isEmpty()) {
                 String svcName = washServiceRepo.findById(wb.getWashServiceId()).map(WashServiceItem::getName).orElse("Water Wash");
-                inputs.add(new LineInput("WASH", wb.getId(), "998729",
-                        svcName + " (" + wb.getVehicleRegSnapshot() + ")",
-                        BigDecimal.ONE, wb.getPrice(), BigDecimal.ZERO, wb.getTaxRate()));
+                inputs.add(new LineInput("WASH", wb.getId(), null,
+                        svcName + " (" + Vehicle.formatRegNo(wb.getVehicleRegSnapshot()) + ")",
+                        BigDecimal.ONE, wb.getPrice(), BigDecimal.ZERO, BigDecimal.ZERO));
             }
         }
 
@@ -240,14 +240,15 @@ public class BillingService {
             throw new BusinessException("ITEMS_REQUIRED", "Invoice must contain at least one line item");
         }
 
-        String invoiceType = req.invoiceType() != null ? req.invoiceType().toUpperCase() : "GST_TAX_INVOICE";
-        boolean nonGst = "NON_GST_BILL".equals(invoiceType);
+        // No automatic GST applied — default to non-GST customer bill
+        String invoiceType = req.invoiceType() != null && !req.invoiceType().isBlank()
+                ? req.invoiceType().toUpperCase() : "NON_GST_BILL";
+        boolean nonGst = true;
         String branchState = branch.getState();
         String placeOfSupply = req.placeOfSupplyState() != null && !req.placeOfSupplyState().isBlank()
                 ? req.placeOfSupplyState().trim()
                 : branchState;
-        boolean interState = "INTER_STATE".equalsIgnoreCase(req.supplyType())
-                || (placeOfSupply != null && branchState != null && !placeOfSupply.equalsIgnoreCase(branchState));
+        boolean interState = false;
 
         String fy = currentFinancialYear();
         long seq = invoiceRepo.countByOrganizationId(orgId) + 1;
@@ -490,13 +491,14 @@ public class BillingService {
 
     private List<LineInput> extractFromJobCard(UUID jobCardId) {
         List<LineInput> lines = new ArrayList<>();
-        for (JobCardLabour l : jobCardLabourRepo.findByJobCardIdOrderByCreatedAtAsc(jobCardId)) {
-            lines.add(new LineInput("LABOUR", l.getServiceId(), "998714", l.getDescription(),
-                    l.getHours(), l.getUnitPrice(), BigDecimal.ZERO, l.getTaxRate()));
-        }
         for (JobCardPart p : jobCardPartRepo.findByJobCardIdOrderByIssuedAtAsc(jobCardId)) {
-            lines.add(new LineInput("PART", p.getSparePartId(), "8708", p.getPartNameSnapshot(),
-                    p.getQuantity(), p.getUnitPrice(), BigDecimal.ZERO, p.getTaxRate()));
+            lines.add(new LineInput("PART", p.getSparePartId(), null, p.getPartNameSnapshot(),
+                    p.getQuantity(), p.getUnitPrice(), BigDecimal.ZERO, BigDecimal.ZERO));
+        }
+        for (JobCardLabour l : jobCardLabourRepo.findByJobCardIdOrderByCreatedAtAsc(jobCardId)) {
+            String type = l.getWorkCategory() != null ? l.getWorkCategory().toUpperCase() : "LABOUR";
+            lines.add(new LineInput(type, l.getServiceId(), null, l.getDescription(),
+                    l.getHours(), l.getUnitPrice(), BigDecimal.ZERO, BigDecimal.ZERO));
         }
         return lines;
     }
@@ -513,8 +515,8 @@ public class BillingService {
         JobCard jc = e.getJobCardId() != null ? jobCardRepo.findById(e.getJobCardId()).orElse(null) : null;
         String customerName = c != null ? c.getFullName() : (jc != null && jc.getCustomerNameSnapshot() != null ? jc.getCustomerNameSnapshot() : "Walk-in Customer");
         String customerMobile = c != null ? c.getPrimaryMobile() : (jc != null && jc.getCustomerMobileSnapshot() != null ? jc.getCustomerMobileSnapshot() : "");
-        String regNo = v != null ? (v.getRegistrationNumber() != null ? v.getRegistrationNumber() : "Unregistered")
-                : (jc != null && jc.getVehicleRegistrationSnapshot() != null ? jc.getVehicleRegistrationSnapshot() : "Unregistered");
+        String regNo = v != null ? (v.getRegistrationNumber() != null ? Vehicle.formatRegNo(v.getRegistrationNumber()) : "Unregistered")
+                : (jc != null && jc.getVehicleRegistrationSnapshot() != null ? Vehicle.formatRegNo(jc.getVehicleRegistrationSnapshot()) : "Unregistered");
         return new EstimateDto(
                 e.getId(), e.getEstimateNumber(), e.getJobCardId(), e.getCustomerId(),
                 customerName, customerMobile,
@@ -536,8 +538,8 @@ public class BillingService {
         }
         String customerName = c != null ? c.getFullName() : (jc != null && jc.getCustomerNameSnapshot() != null ? jc.getCustomerNameSnapshot() : "Walk-in Customer");
         String customerMobile = c != null ? c.getPrimaryMobile() : (jc != null && jc.getCustomerMobileSnapshot() != null ? jc.getCustomerMobileSnapshot() : "");
-        String regNo = v != null ? (v.getRegistrationNumber() != null ? v.getRegistrationNumber() : "Unregistered")
-                : (jc != null && jc.getVehicleRegistrationSnapshot() != null ? jc.getVehicleRegistrationSnapshot() : "");
+        String regNo = v != null ? (v.getRegistrationNumber() != null ? Vehicle.formatRegNo(v.getRegistrationNumber()) : "Unregistered")
+                : (jc != null && jc.getVehicleRegistrationSnapshot() != null ? Vehicle.formatRegNo(jc.getVehicleRegistrationSnapshot()) : "");
         List<Payment> payments = paymentRepo.findByInvoiceIdOrderByPaymentDateDesc(i.getId());
         List<CreditNote> creditNotes = creditNoteRepo.findByInvoiceIdOrderByIssuedAtDesc(i.getId());
         return new InvoiceDetailDto(

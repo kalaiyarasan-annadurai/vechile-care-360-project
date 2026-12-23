@@ -36,7 +36,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useTranslation } from 'react-i18next';
 import { apiClient, extractErrorMessage, unwrap } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
-import { formatCurrency, formatDateTime } from '../utils/format';
+import { formatCurrency, formatDateTime, formatVehicleRegNo, lookupStateFromPostalCode } from '../utils/format';
 
 interface CustomerDto {
   id: string;
@@ -82,7 +82,7 @@ export const CustomersPage: React.FC = () => {
 
   const schema = z.object({
     fullName: z.string().min(2, t('validation.required')),
-    primaryMobile: z.string().regex(/^[0-9+\-\s]{8,18}$/, t('validation.invalidMobile')),
+    primaryMobile: z.string().regex(/^$|^[0-9+\-\s]{8,18}$/, t('validation.invalidMobile')).optional(),
     altMobile: z.string().optional(),
     email: z.string().email(t('validation.invalidEmail')).or(z.literal('')).optional(),
     address: z.string().optional(),
@@ -291,7 +291,7 @@ export const CustomersPage: React.FC = () => {
               </Grid>
               <Grid size={{ xs: 12, sm: 6 }}>
                 <TextField
-                  label={t('customer.primaryMobile')}
+                  label={`${t('customer.primaryMobile')} (${t('jobCard.optional')})`}
                   fullWidth
                   size="small"
                   {...register('primaryMobile')}
@@ -313,10 +313,23 @@ export const CustomersPage: React.FC = () => {
                 <TextField label={t('customer.city')} fullWidth size="small" {...register('city')} />
               </Grid>
               <Grid size={{ xs: 6, sm: 4 }}>
-                <TextField label={t('customer.state')} fullWidth size="small" {...register('state')} />
+                <TextField label={t('customer.state')} fullWidth size="small" {...register('state')} InputLabelProps={{ shrink: Boolean(watch('state')) || undefined }} />
               </Grid>
               <Grid size={{ xs: 6, sm: 4 }}>
-                <TextField label={t('customer.postalCode')} fullWidth size="small" {...register('postalCode')} />
+                <TextField
+                  label={t('customer.postalCode')}
+                  fullWidth
+                  size="small"
+                  {...register('postalCode')}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setValue('postalCode', val);
+                    const detected = lookupStateFromPostalCode(val);
+                    if (detected) {
+                      setValue('state', detected);
+                    }
+                  }}
+                />
               </Grid>
               <Grid size={{ xs: 6, sm: 6 }}>
                 <TextField select label={t('customer.preferredLanguage')} fullWidth size="small" value={watch('preferredLanguage')} onChange={(e) => setValue('preferredLanguage', e.target.value as 'en' | 'ta')}>
@@ -357,7 +370,7 @@ export const CustomersPage: React.FC = () => {
               {profileData.vehicles.map((v) => (
                 <Card key={v.id} variant="outlined">
                   <CardContent sx={{ py: 1, '&:last-child': { pb: 1 } }}>
-                    <Typography variant="subtitle2">{v.registrationNumber}</Typography>
+                    <Typography variant="subtitle2">{formatVehicleRegNo(v.registrationNumber) || v.registrationNumber}</Typography>
                     <Typography variant="caption" color="text.secondary">{v.brand} {v.model} ({v.category}) • {v.currentOdometer} km</Typography>
                   </CardContent>
                 </Card>
@@ -367,7 +380,7 @@ export const CustomersPage: React.FC = () => {
             <Stack spacing={1}>
               {profileData.visitHistory.map((vh) => (
                 <Box key={vh.id} sx={{ p: 1, border: '1px solid #E2E8F0', borderRadius: 1.5 }}>
-                  <Typography variant="body2" fontWeight={600}>{vh.jobCardNumber} — {vh.registrationNumber}</Typography>
+                  <Typography variant="body2" fontWeight={600}>{vh.jobCardNumber} — {formatVehicleRegNo(vh.registrationNumber) || vh.registrationNumber}</Typography>
                   <Typography variant="caption" color="text.secondary">{vh.status} • {formatDateTime(vh.arrivalAt)} • {vh.odometerReading} km</Typography>
                 </Box>
               ))}

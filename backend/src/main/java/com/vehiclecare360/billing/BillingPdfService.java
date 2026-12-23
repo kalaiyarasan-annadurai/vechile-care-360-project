@@ -13,8 +13,10 @@ import org.springframework.stereotype.Service;
 import java.awt.Color;
 import java.io.ByteArrayOutputStream;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
+import java.util.List;
 
 @Service
 public class BillingPdfService {
@@ -31,60 +33,92 @@ public class BillingPdfService {
             PdfWriter.getInstance(doc, out);
             doc.open();
 
-            Font titleFont = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 16, new Color(15, 41, 66));
-            Font h2Font = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 11, new Color(15, 41, 66));
-            Font body = FontFactory.getFont(FontFactory.HELVETICA, 9, Color.DARK_GRAY);
-            Font bold = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 9, Color.BLACK);
+            Color primary = new Color(15, 41, 66);
+            Font titleFont = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 16, primary);
+            Font h2Font = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 11, primary);
+            Font body = FontFactory.getFont(FontFactory.HELVETICA, 9.5f, Color.DARK_GRAY);
+            Font bold = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 9.5f, Color.BLACK);
+            Font totalFont = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 13, primary);
 
             doc.add(new Paragraph(org != null ? org.getName() : "VehicleCare 360", titleFont));
-            if (org != null) {
-                doc.add(new Paragraph(nvl(org.getAddress()) + " | GSTIN: " + nvl(org.getGstin()) + " | State: " + org.getStateName(), body));
+            if (org != null && (org.getAddress() != null || org.getPhone() != null)) {
+                doc.add(new Paragraph(nvl(org.getAddress()) + " | Ph: " + nvl(org.getPhone()), body));
             }
             doc.add(new Paragraph(" "));
 
-            String docHeading = switch (inv.invoiceType()) {
-                case "NON_GST_BILL" -> "BILL OF SUPPLY / INVOICE";
-                case "PRO_FORMA" -> "PRO FORMA INVOICE";
-                default -> "TAX INVOICE";
-            };
-            doc.add(new Paragraph(docHeading + " : " + inv.invoiceNumber() + " [" + inv.status() + "]", h2Font));
-            doc.add(new Paragraph("Date: " + inv.invoiceDate() + " | Supply: " + inv.supplyType() + " | Place of Supply: " + nvl(inv.placeOfSupplyState()), body));
-            doc.add(new Paragraph("Customer: " + inv.customerName() + " (" + nvl(inv.customerMobile()) + ") | Vehicle: " + nvl(inv.registrationNumber()), bold));
-            doc.add(new Paragraph(" "));
+            doc.add(new Paragraph("CUSTOMER BILL : " + inv.invoiceNumber() + " [" + inv.status() + "]", h2Font));
+            doc.add(new Paragraph("Date: " + inv.invoiceDate(), body));
+            doc.add(new Paragraph("Customer: " + inv.customerName()
+                    + (inv.customerMobile() != null && !inv.customerMobile().isBlank() ? " (" + inv.customerMobile() + ")" : "")
+                    + (inv.registrationNumber() != null && !inv.registrationNumber().isBlank() ? " | Vehicle: " + inv.registrationNumber() : ""), bold));
 
-            PdfPTable table = new PdfPTable(new float[]{4.2f, 1.2f, 1.0f, 1.4f, 1.2f, 1.6f});
-            table.setWidthPercentage(100);
-            for (String col : new String[]{"Description", "HSN/SAC", "Qty", "Rate", "Tax%", "Amount"}) {
-                PdfPCell c = new PdfPCell(new Phrase(col, bold));
-                c.setBackgroundColor(new Color(241, 245, 249));
-                c.setPadding(6);
-                table.addCell(c);
-            }
-            for (InvoiceItem item : inv.items()) {
-                addCell(table, item.getDescription(), body);
-                addCell(table, nvl(item.getHsnSacCode()), body);
-                addCell(table, item.getQuantity().toPlainString(), body);
-                addCell(table, fmtMoney(item.getUnitPrice()), body);
-                addCell(table, item.getTaxRate().toPlainString() + "%", body);
-                addCell(table, fmtMoney(item.getLineTotal()), bold);
-            }
-            doc.add(table);
+            // Render grouped sections (only those that have items)
+            addCategorySection(doc, "Spare Parts", inv.items().stream().filter(i -> "PART".equalsIgnoreCase(i.getItemType())).toList(), h2Font, bold, body);
+            addCategorySection(doc, "Welding Work", inv.items().stream().filter(i -> "WELDING".equalsIgnoreCase(i.getItemType())).toList(), h2Font, bold, body);
+            addCategorySection(doc, "Engineering / Lathe Work", inv.items().stream().filter(i -> "ENGINEERING".equalsIgnoreCase(i.getItemType())).toList(), h2Font, bold, body);
+            addCategorySection(doc, "Labour", inv.items().stream().filter(i -> "LABOUR".equalsIgnoreCase(i.getItemType()) || "SERVICE".equalsIgnoreCase(i.getItemType())).toList(), h2Font, bold, body);
+            addCategorySection(doc, "Water Wash", inv.items().stream().filter(i -> "WASH".equalsIgnoreCase(i.getItemType())).toList(), h2Font, bold, body);
+
+            // Any other uncategorized items
+            List<InvoiceItem> others = inv.items().stream().filter(i -> {
+                String t = i.getItemType() != null ? i.getItemType().toUpperCase() : "";
+                return !t.equals("PART") && !t.equals("WELDING") && !t.equals("ENGINEERING")
+                        && !t.equals("LABOUR") && !t.equals("SERVICE") && !t.equals("WASH");
+            }).toList();
+            addCategorySection(doc, "Other Items", others, h2Font, bold, body);
 
             doc.add(new Paragraph(" "));
-            doc.add(new Paragraph("Taxable Amount: " + fmtMoney(inv.taxableAmount()), body));
-            if ("INTRA_STATE".equals(inv.supplyType())) {
-                doc.add(new Paragraph("CGST: " + fmtMoney(inv.cgstAmount()) + " | SGST: " + fmtMoney(inv.sgstAmount()), body));
-            } else {
-                doc.add(new Paragraph("IGST: " + fmtMoney(inv.igstAmount()), body));
-            }
-            doc.add(new Paragraph("Grand Total: " + fmtMoney(inv.grandTotal()), h2Font));
-            doc.add(new Paragraph("Paid: " + fmtMoney(inv.paidAmount()) + " | Balance Due: " + fmtMoney(inv.balanceDue()), bold));
+            PdfPTable totalBox = new PdfPTable(2);
+            totalBox.setWidthPercentage(100);
+            PdfPCell labelCell = new PdfPCell(new Phrase("TOTAL AMOUNT", totalFont));
+            labelCell.setBackgroundColor(new Color(241, 245, 249));
+            labelCell.setPadding(10);
+            labelCell.setBorderColor(primary);
+            PdfPCell valCell = new PdfPCell(new Phrase(fmtMoney(inv.grandTotal()), totalFont));
+            valCell.setHorizontalAlignment(Element.ALIGN_RIGHT);
+            valCell.setBackgroundColor(new Color(241, 245, 249));
+            valCell.setPadding(10);
+            valCell.setBorderColor(primary);
+            totalBox.addCell(labelCell);
+            totalBox.addCell(valCell);
+            doc.add(totalBox);
+
+            doc.add(new Paragraph(" "));
+            Paragraph payLine = new Paragraph("Paid: " + fmtMoney(inv.paidAmount()) + "   |   Balance Due: " + fmtMoney(inv.balanceDue()), bold);
+            payLine.setAlignment(Element.ALIGN_RIGHT);
+            doc.add(payLine);
 
             doc.close();
             return out.toByteArray();
         } catch (Exception e) {
-            throw new IllegalStateException("Failed to render invoice PDF", e);
+            throw new IllegalStateException("Failed to render bill PDF", e);
         }
+    }
+
+    private void addCategorySection(Document doc, String title, List<InvoiceItem> items, Font h2Font, Font bold, Font body) throws DocumentException {
+        if (items.isEmpty()) return;
+        doc.add(new Paragraph(" "));
+        doc.add(new Paragraph(title, h2Font));
+        PdfPTable table = new PdfPTable(new float[]{5.0f, 1.2f, 1.8f, 2.0f});
+        table.setWidthPercentage(100);
+        for (String col : new String[]{"Description", "Qty", "Rate", "Amount"}) {
+            PdfPCell c = new PdfPCell(new Phrase(col, bold));
+            c.setBackgroundColor(new Color(241, 245, 249));
+            c.setPadding(6);
+            table.addCell(c);
+        }
+        BigDecimal catTotal = BigDecimal.ZERO;
+        for (InvoiceItem item : items) {
+            addCell(table, item.getDescription(), body);
+            addCell(table, item.getQuantity().stripTrailingZeros().toPlainString(), body);
+            addCell(table, fmtMoney(item.getUnitPrice()), body);
+            addCell(table, fmtMoney(item.getLineTotal()), bold);
+            catTotal = catTotal.add(item.getLineTotal());
+        }
+        doc.add(table);
+        Paragraph sub = new Paragraph(title + " Subtotal: " + fmtMoney(catTotal), bold);
+        sub.setAlignment(Element.ALIGN_RIGHT);
+        doc.add(sub);
     }
 
     public byte[] renderEstimatePdf(BillingService.EstimateDto est) {
@@ -100,14 +134,13 @@ public class BillingPdfService {
             Font bold = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 9, Color.BLACK);
 
             doc.add(new Paragraph(org != null ? org.getName() : "VehicleCare 360", titleFont));
-            doc.add(new Paragraph("SERVICE ESTIMATE (NOT A TAX INVOICE): " + est.estimateNumber(), h2Font));
-            doc.add(new Paragraph("Customer: " + est.customerName() + " (" + est.customerMobile() + ") | Vehicle: " + est.registrationNumber(), bold));
-            doc.add(new Paragraph("Status: " + est.status() + " | Valid Until: " + est.validUntil(), body));
+            doc.add(new Paragraph("SERVICE ESTIMATE: " + est.estimateNumber(), h2Font));
+            doc.add(new Paragraph("Customer: " + est.customerName() + " | Vehicle: " + est.registrationNumber(), bold));
             doc.add(new Paragraph(" "));
 
-            PdfPTable table = new PdfPTable(new float[]{4.5f, 1.0f, 1.5f, 1.2f, 1.8f});
+            PdfPTable table = new PdfPTable(new float[]{5.0f, 1.2f, 1.8f, 2.0f});
             table.setWidthPercentage(100);
-            for (String col : new String[]{"Description", "Qty", "Rate", "Tax%", "Total"}) {
+            for (String col : new String[]{"Description", "Qty", "Rate", "Total"}) {
                 PdfPCell c = new PdfPCell(new Phrase(col, bold));
                 c.setBackgroundColor(new Color(241, 245, 249));
                 c.setPadding(6);
@@ -115,14 +148,12 @@ public class BillingPdfService {
             }
             for (EstimateItem item : est.items()) {
                 addCell(table, item.getDescription(), body);
-                addCell(table, item.getQuantity().toPlainString(), body);
+                addCell(table, item.getQuantity().stripTrailingZeros().toPlainString(), body);
                 addCell(table, fmtMoney(item.getUnitPrice()), body);
-                addCell(table, item.getTaxRate().toPlainString() + "%", body);
                 addCell(table, fmtMoney(item.getLineTotal()), bold);
             }
             doc.add(table);
             doc.add(new Paragraph(" "));
-            doc.add(new Paragraph("Subtotal: " + fmtMoney(est.subtotal()) + " | Tax: " + fmtMoney(est.taxAmount()), body));
             doc.add(new Paragraph("Estimated Total: " + fmtMoney(est.grandTotal()), h2Font));
             doc.close();
             return out.toByteArray();
@@ -148,11 +179,11 @@ public class BillingPdfService {
             doc.add(new Paragraph("PAYMENT RECEIPT: " + p.getPaymentNumber(), bold));
             doc.add(new Paragraph(" "));
             doc.add(new Paragraph("Date: " + fmt.format(p.getPaymentDate()), body));
-            doc.add(new Paragraph("Invoice #: " + inv.getInvoiceNumber(), body));
+            doc.add(new Paragraph("Bill #: " + inv.getInvoiceNumber(), body));
             doc.add(new Paragraph("Payment Method: " + p.getPaymentMethod() + " (" + p.getPaymentType() + ")", body));
             doc.add(new Paragraph("Reference: " + nvl(p.getReferenceNumber()), body));
             doc.add(new Paragraph("Amount Received: " + fmtMoney(p.getAmount()), title));
-            doc.add(new Paragraph("Remaining Balance on Invoice: " + fmtMoney(inv.getBalanceDue()), bold));
+            doc.add(new Paragraph("Remaining Balance: " + fmtMoney(inv.getBalanceDue()), bold));
             doc.close();
             return out.toByteArray();
         } catch (Exception e) {
@@ -168,7 +199,7 @@ public class BillingPdfService {
     }
 
     private String fmtMoney(BigDecimal val) {
-        return "INR " + (val != null ? val.toPlainString() : "0.00");
+        return "Rs. " + (val != null ? val.setScale(2, RoundingMode.HALF_UP).toPlainString() : "0.00");
     }
 
     private String nvl(String s) {

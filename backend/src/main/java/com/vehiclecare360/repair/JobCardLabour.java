@@ -15,10 +15,13 @@ public class JobCardLabour {
     @Column(name = "service_id") private UUID serviceId;
     @Column(nullable = false, length = 200) private String description;
     @Column(name = "mechanic_id") private UUID mechanicId;
+    @Column(name = "work_category", nullable = false, length = 30) private String workCategory = "LABOUR";
     @Column(nullable = false, precision = 6, scale = 2) private BigDecimal hours = BigDecimal.ONE;
     @Column(name = "unit_price", nullable = false, precision = 14, scale = 2) private BigDecimal unitPrice;
-    @Column(name = "tax_rate", nullable = false, precision = 5, scale = 2) private BigDecimal taxRate = BigDecimal.valueOf(18);
+    @Column(name = "tax_rate", nullable = false, precision = 5, scale = 2) private BigDecimal taxRate = BigDecimal.ZERO;
     @Column(name = "total_amount", nullable = false, precision = 14, scale = 2) private BigDecimal totalAmount;
+    @Column(name = "is_completed", nullable = false) private boolean completed = false;
+    @Column(name = "completed_at") private Instant completedAt;
     @Column(name = "created_at", nullable = false) private Instant createdAt = Instant.now();
 
     public UUID getId() { return id; }
@@ -34,6 +37,12 @@ public class JobCardLabour {
     public void setDescription(String description) { this.description = description; }
     public UUID getMechanicId() { return mechanicId; }
     public void setMechanicId(UUID mechanicId) { this.mechanicId = mechanicId; }
+    public String getWorkCategory() { return workCategory; }
+    public void setWorkCategory(String workCategory) { this.workCategory = workCategory; }
+    public boolean isCompleted() { return completed; }
+    public void setCompleted(boolean completed) { this.completed = completed; }
+    public Instant getCompletedAt() { return completedAt; }
+    public void setCompletedAt(Instant completedAt) { this.completedAt = completedAt; }
     public BigDecimal getHours() { return hours; }
     public void setHours(BigDecimal hours) { this.hours = hours; }
     public BigDecimal getUnitPrice() { return unitPrice; }

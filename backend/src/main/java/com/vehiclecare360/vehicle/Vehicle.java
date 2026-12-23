@@ -34,6 +34,42 @@ public class Vehicle {
         return raw == null ? "" : raw.replaceAll("[^A-Za-z0-9]", "").toUpperCase();
     }
 
+    /**
+     * Format Indian vehicle registration numbers in uppercase with spaces, e.g.:
+     * "Tn11bs4050" -> "TN 11 BS 4050"
+     * "TN70D5313"  -> "TN 70 D 5313"
+     * "tn 70-d-5313" -> "TN 70 D 5313"
+     * "22BH1234AA" -> "22 BH 1234 AA"
+     */
+    public static String formatRegNo(String raw) {
+        if (raw == null) return null;
+        String trimmed = raw.trim();
+        if (trimmed.isEmpty()) return null;
+        String compact = normalizeRegNo(trimmed);
+        if (compact.isEmpty()) return null;
+
+        // Standard Indian plate: 2 letters + 1-2 digits + 0-3 letters + 1-4 digits
+        var std = java.util.regex.Pattern.compile("^([A-Z]{2})(\\d{1,2})([A-Z]{0,3})(\\d{1,4})$").matcher(compact);
+        if (std.matches()) {
+            StringBuilder sb = new StringBuilder();
+            sb.append(std.group(1)).append(' ').append(std.group(2));
+            if (!std.group(3).isEmpty()) {
+                sb.append(' ').append(std.group(3));
+            }
+            sb.append(' ').append(std.group(4));
+            return sb.toString();
+        }
+
+        // BH series: 2 digits + BH + 4 digits + 1-2 letters
+        var bh = java.util.regex.Pattern.compile("^(\\d{2})(BH)(\\d{1,4})([A-Z]{1,2})$").matcher(compact);
+        if (bh.matches()) {
+            return bh.group(1) + " " + bh.group(2) + " " + bh.group(3) + " " + bh.group(4);
+        }
+
+        // Fallback: uppercase, replace hyphens/underscores with spaces, collapse whitespace
+        return trimmed.toUpperCase().replaceAll("[-_]+", " ").replaceAll("\\s+", " ").trim();
+    }
+
     public UUID getId() { return id; }
     public UUID getOrganizationId() { return organizationId; }
     public void setOrganizationId(UUID organizationId) { this.organizationId = organizationId; }

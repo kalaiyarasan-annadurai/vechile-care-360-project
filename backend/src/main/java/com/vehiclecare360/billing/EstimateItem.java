@@ -19,7 +19,7 @@ public class EstimateItem {
     @Column(nullable = false, precision = 12, scale = 3) private BigDecimal quantity = BigDecimal.ONE;
     @Column(name = "unit_price", nullable = false, precision = 14, scale = 2) private BigDecimal unitPrice = BigDecimal.ZERO;
     @Column(name = "discount_amount", nullable = false, precision = 14, scale = 2) private BigDecimal discountAmount = BigDecimal.ZERO;
-    @Column(name = "tax_rate", nullable = false, precision = 5, scale = 2) private BigDecimal taxRate = BigDecimal.valueOf(18);
+    @Column(name = "tax_rate", nullable = false, precision = 5, scale = 2) private BigDecimal taxRate = BigDecimal.ZERO;
     @Column(name = "tax_amount", nullable = false, precision = 14, scale = 2) private BigDecimal taxAmount = BigDecimal.ZERO;
     @Column(name = "line_total", nullable = false, precision = 14, scale = 2) private BigDecimal lineTotal = BigDecimal.ZERO;
 

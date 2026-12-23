@@ -243,8 +243,7 @@ public class VehicleController {
         v.setCategoryId(req.categoryId());
         v.setBrandId(req.brandId());
         v.setModelId(req.modelId());
-        v.setRegistrationNumber(req.registrationNumber() != null && !req.registrationNumber().isBlank()
-                ? req.registrationNumber().trim().toUpperCase() : null);
+        v.setRegistrationNumber(Vehicle.formatRegNo(req.registrationNumber()));
         v.setRegistrationNumberNormalized(norm);
         v.setVariant(req.variant());
         v.setManufacturingYear(req.manufacturingYear());
@@ -273,7 +272,7 @@ public class VehicleController {
                 v.getCategoryId(), catName,
                 v.getBrandId(), brandName,
                 v.getModelId(), modelName,
-                v.getRegistrationNumber(), v.getRegistrationNumberNormalized(),
+                Vehicle.formatRegNo(v.getRegistrationNumber()), v.getRegistrationNumberNormalized(),
                 v.getVariant(), v.getManufacturingYear(), v.getFuelType(), v.getColour(),
                 canViewSensitive ? v.getVinNumber() : maskSensitive(v.getVinNumber()),
                 canViewSensitive ? v.getEngineNumber() : maskSensitive(v.getEngineNumber()),

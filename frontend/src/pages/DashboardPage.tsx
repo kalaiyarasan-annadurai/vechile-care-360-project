@@ -12,20 +12,17 @@ import {
 } from '@mui/material';
 import {
   Build,
-  CalendarMonth,
   ChevronRight,
   CurrencyRupee,
   DirectionsCar,
   LocalCarWash,
-  Mic,
-  WarningAmber,
 } from '@mui/icons-material';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { apiClient, unwrap } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
-import { formatCurrency, formatDateTime } from '../utils/format';
+import { formatCurrency, formatDateTime, formatVehicleRegNo } from '../utils/format';
 
 interface DashboardData {
   todayJobCards: number;
@@ -52,11 +49,12 @@ export const DashboardPage: React.FC = () => {
     enabled: Boolean(activeBranchId),
   });
 
+  // Always exclude delivered & cancelled vehicles from Active Job Cards
   const { data: activeJobs } = useQuery({
     queryKey: ['dashboard-jobs', activeBranchId],
     queryFn: async () =>
       unwrap<{ content: Array<{ id: string; jobCardNumber: string; registrationNumber: string; customerName: string; status: string; arrivalAt: string }> }>(
-        await apiClient.get('/job-cards?size=6')
+        await apiClient.get('/job-cards?activeOnly=true&size=6')
       ),
     enabled: Boolean(activeBranchId) && hasPermission('JOBCARD_READ'),
   });
@@ -74,18 +72,14 @@ export const DashboardPage: React.FC = () => {
     { label: t('dashboard.todayJobCards'), value: kpis?.todayJobCards ?? 0, icon: <Build sx={{ color: '#0284C7' }} />, bg: '#E0F2FE', show: hasPermission('JOBCARD_READ') },
     { label: t('dashboard.vehiclesReceived'), value: kpis?.vehiclesReceived ?? 0, icon: <DirectionsCar sx={{ color: '#2563EB' }} />, bg: '#DBEAFE', show: hasPermission('JOBCARD_READ') },
     { label: t('dashboard.inProgress'), value: kpis?.inProgress ?? 0, icon: <Build sx={{ color: '#D97706' }} />, bg: '#FEF3C7', show: hasPermission('JOBCARD_READ') },
-    { label: t('dashboard.awaitingApproval'), value: kpis?.awaitingApproval ?? 0, icon: <WarningAmber sx={{ color: '#EA580C' }} />, bg: '#FFEDD5', show: hasPermission('JOBCARD_READ') },
     { label: t('dashboard.readyForDelivery'), value: kpis?.readyForDelivery ?? 0, icon: <DirectionsCar sx={{ color: '#16A34A' }} />, bg: '#DCFCE7', show: hasPermission('JOBCARD_READ') },
     { label: t('dashboard.todayWashes'), value: kpis?.todayCompletedWashes ?? 0, icon: <LocalCarWash sx={{ color: '#0891B2' }} />, bg: '#CFFAFE', show: hasPermission('WASH_READ') },
-    { label: t('dashboard.lowStockAlerts'), value: kpis?.lowStockAlerts ?? 0, icon: <WarningAmber sx={{ color: '#DC2626' }} />, bg: '#FEE2E2', show: hasPermission('INVENTORY_READ') },
-    { label: t('dashboard.upcomingAppointments'), value: kpis?.upcomingAppointments ?? 0, icon: <CalendarMonth sx={{ color: '#4F46E5' }} />, bg: '#E0E7FF', show: hasPermission('APPOINTMENT_MANAGE') },
   ].filter((c) => c.show);
 
   const activeBranch = user?.branches.find((b) => b.id === activeBranchId);
 
   return (
     <Box>
-      {/* Modern Hero Strip */}
       <Card
         sx={{
           mb: 2.5,
@@ -126,15 +120,6 @@ export const DashboardPage: React.FC = () => {
                   + {t('wash.newWash')}
                 </Button>
               )}
-              <Button
-                variant="outlined"
-                size="small"
-                startIcon={<Mic />}
-                onClick={() => navigate('/assistant')}
-                sx={{ color: '#FDE68A', borderColor: 'rgba(253,230,138,0.45)' }}
-              >
-                {t('nav.assistant')}
-              </Button>
             </Stack>
           </Box>
         </CardContent>
@@ -151,7 +136,7 @@ export const DashboardPage: React.FC = () => {
       ) : (
         <Grid container spacing={1.5}>
           {statCards.map((c) => (
-            <Grid key={c.label} size={{ xs: 6, sm: 4, md: 3 }}>
+            <Grid key={c.label} size={{ xs: 6, sm: 4, md: 2.4 }}>
               <Card>
                 <CardContent sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', py: 2, px: 2 }}>
                   <Box sx={{ minWidth: 0 }}>
@@ -226,32 +211,36 @@ export const DashboardPage: React.FC = () => {
                 </Box>
                 {activeJobs?.content?.length ? (
                   <Stack spacing={1}>
-                    {activeJobs.content.map((jc) => (
-                      <Box
-                        key={jc.id}
-                        onClick={() => navigate(`/job-cards/${jc.id}`)}
-                        sx={{
-                          p: 1.5,
-                          borderRadius: 3,
-                          bgcolor: '#F8FAFC',
-                          border: '1px solid rgba(15, 23, 42, 0.06)',
-                          display: 'flex',
-                          justifyContent: 'space-between',
-                          alignItems: 'center',
-                          gap: 1,
-                          cursor: 'pointer',
-                          '&:hover': { bgcolor: '#EFF6FF' },
-                        }}
-                      >
-                        <Box sx={{ minWidth: 0 }}>
-                          <Typography variant="subtitle2" noWrap>{jc.jobCardNumber} — {jc.registrationNumber}</Typography>
-                          <Typography variant="caption" color="text.secondary" noWrap display="block">
-                            {jc.customerName} • {formatDateTime(jc.arrivalAt)}
-                          </Typography>
+                    {activeJobs.content
+                      .filter((jc) => jc.status !== 'DELIVERED' && jc.status !== 'CANCELLED')
+                      .map((jc) => (
+                        <Box
+                          key={jc.id}
+                          onClick={() => navigate(`/job-cards/${jc.id}`)}
+                          sx={{
+                            p: 1.5,
+                            borderRadius: 3,
+                            bgcolor: '#F8FAFC',
+                            border: '1px solid rgba(15, 23, 42, 0.06)',
+                            display: 'flex',
+                            justifyContent: 'space-between',
+                            alignItems: 'center',
+                            gap: 1,
+                            cursor: 'pointer',
+                            '&:hover': { bgcolor: '#EFF6FF' },
+                          }}
+                        >
+                          <Box sx={{ minWidth: 0 }}>
+                            <Typography variant="subtitle2" noWrap>
+                              {jc.jobCardNumber} — {formatVehicleRegNo(jc.registrationNumber) || jc.registrationNumber}
+                            </Typography>
+                            <Typography variant="caption" color="text.secondary" noWrap display="block">
+                              {jc.customerName} • {formatDateTime(jc.arrivalAt)}
+                            </Typography>
+                          </Box>
+                          <Chip label={t(`jobCard.statuses.${jc.status}`, jc.status)} size="small" color="secondary" variant="outlined" />
                         </Box>
-                        <Chip label={t(`jobCard.statuses.${jc.status}`, jc.status)} size="small" color="secondary" variant="outlined" />
-                      </Box>
-                    ))}
+                      ))}
                   </Stack>
                 ) : (
                   <Typography variant="body2" color="text.secondary">{t('app.noData')}</Typography>
@@ -269,30 +258,33 @@ export const DashboardPage: React.FC = () => {
                   <Typography variant="h6">{t('dashboard.washQueue')}</Typography>
                   <Button size="small" endIcon={<ChevronRight />} onClick={() => navigate('/wash')}>{t('nav.waterWash')}</Button>
                 </Box>
-                {washQueue?.length ? (
+                {washQueue?.filter((w) => w.status !== 'DELIVERED' && w.status !== 'CANCELLED').length ? (
                   <Stack spacing={1}>
-                    {washQueue.slice(0, 6).map((w) => (
-                      <Box
-                        key={w.id}
-                        onClick={() => navigate('/wash')}
-                        sx={{
-                          p: 1.25,
-                          borderRadius: 3,
-                          bgcolor: '#F8FAFC',
-                          border: '1px solid rgba(15, 23, 42, 0.06)',
-                          display: 'flex',
-                          justifyContent: 'space-between',
-                          alignItems: 'center',
-                          cursor: 'pointer',
-                        }}
-                      >
-                        <Box sx={{ minWidth: 0 }}>
-                          <Typography variant="subtitle2" noWrap>{w.tokenNumber} • {w.vehicleRegistrationNumber}</Typography>
-                          <Typography variant="caption" color="text.secondary" noWrap display="block">{w.washServiceName}</Typography>
+                    {washQueue
+                      .filter((w) => w.status !== 'DELIVERED' && w.status !== 'CANCELLED')
+                      .slice(0, 6)
+                      .map((w) => (
+                        <Box
+                          key={w.id}
+                          onClick={() => navigate('/wash')}
+                          sx={{
+                            p: 1.25,
+                            borderRadius: 3,
+                            bgcolor: '#F8FAFC',
+                            border: '1px solid rgba(15, 23, 42, 0.06)',
+                            display: 'flex',
+                            justifyContent: 'space-between',
+                            alignItems: 'center',
+                            cursor: 'pointer',
+                          }}
+                        >
+                          <Box sx={{ minWidth: 0 }}>
+                            <Typography variant="subtitle2" noWrap>{w.tokenNumber} • {formatVehicleRegNo(w.vehicleRegistrationNumber)}</Typography>
+                            <Typography variant="caption" color="text.secondary" noWrap display="block">{w.washServiceName}</Typography>
+                          </Box>
+                          <Chip label={t(`wash.statuses.${w.status}`, w.status)} size="small" color="info" />
                         </Box>
-                        <Chip label={t(`wash.statuses.${w.status}`, w.status)} size="small" color="info" />
-                      </Box>
-                    ))}
+                      ))}
                   </Stack>
                 ) : (
                   <Typography variant="body2" color="text.secondary">{t('app.noData')}</Typography>

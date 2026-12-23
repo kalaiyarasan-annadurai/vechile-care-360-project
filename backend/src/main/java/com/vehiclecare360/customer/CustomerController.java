@@ -59,6 +59,9 @@ public class CustomerController {
     public ApiResponse<Map<String, Object>> checkDuplicate(@RequestParam String mobile) {
         UUID orgId = TenantContext.getOrganizationId();
         String normalized = normalizeMobile(mobile);
+        if (normalized == null) {
+            return ApiResponse.ok(Map.of("exists", false));
+        }
         var existing = customerRepository.findByOrganizationIdAndPrimaryMobile(orgId, normalized);
         if (existing.isPresent()) {
             return ApiResponse.ok(Map.of("exists", true, "customer", toDto(existing.get(), orgId)));
@@ -72,7 +75,7 @@ public class CustomerController {
     public ApiResponse<CustomerDto> create(@Valid @RequestBody CustomerRequest req) {
         UUID orgId = TenantContext.getOrganizationId();
         String mobile = normalizeMobile(req.primaryMobile());
-        if (customerRepository.existsByOrganizationIdAndPrimaryMobile(orgId, mobile)) {
+        if (mobile != null && customerRepository.existsByOrganizationIdAndPrimaryMobile(orgId, mobile)) {
             throw new ConflictException("A customer with mobile number " + mobile + " already exists");
         }
         Customer c = new Customer();
@@ -103,11 +106,13 @@ public class CustomerController {
         Customer c = customerRepository.findByIdAndOrganizationId(id, orgId)
                 .orElseThrow(() -> new ResourceNotFoundException("Customer not found"));
         String mobile = normalizeMobile(req.primaryMobile());
-        customerRepository.findByOrganizationIdAndPrimaryMobile(orgId, mobile)
-                .filter(other -> !other.getId().equals(id))
-                .ifPresent(other -> {
-                    throw new ConflictException("Another customer already uses mobile number " + mobile);
-                });
+        if (mobile != null) {
+            customerRepository.findByOrganizationIdAndPrimaryMobile(orgId, mobile)
+                    .filter(other -> !other.getId().equals(id))
+                    .ifPresent(other -> {
+                        throw new ConflictException("Another customer already uses mobile number " + mobile);
+                    });
+        }
         applyFields(c, req, mobile);
         if (req.status() != null && !req.status().isBlank()) {
             c.setStatus(req.status().toUpperCase());
@@ -162,7 +167,9 @@ public class CustomerController {
     }
 
     private String normalizeMobile(String raw) {
-        return raw.replaceAll("[^0-9+]", "");
+        if (raw == null || raw.isBlank()) return null;
+        String cleaned = raw.replaceAll("[^0-9+]", "");
+        return cleaned.isBlank() ? null : cleaned;
     }
 
     private CustomerDto toDto(Customer c, UUID orgId) {
@@ -234,7 +241,7 @@ public class CustomerController {
 
     public record CustomerRequest(
             @NotBlank String fullName,
-            @NotBlank @Pattern(regexp = "^[0-9+\\-\\s]{8,18}$", message = "Invalid mobile number") String primaryMobile,
+            @Pattern(regexp = "^$|^[0-9+\\-\\s]{8,18}$", message = "Invalid mobile number") String primaryMobile,
             String altMobile,
             String email,
             String address,

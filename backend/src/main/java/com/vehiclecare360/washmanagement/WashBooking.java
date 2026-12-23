@@ -23,7 +23,7 @@ public class WashBooking {
     @Column(name = "assigned_washer_id") private UUID assignedWasherId;
     @Column(nullable = false, length = 30) private String status = "RECEIVED";
     @Column(nullable = false, precision = 14, scale = 2) private BigDecimal price = BigDecimal.ZERO;
-    @Column(name = "tax_rate", nullable = false, precision = 5, scale = 2) private BigDecimal taxRate = BigDecimal.valueOf(18);
+    @Column(name = "tax_rate", nullable = false, precision = 5, scale = 2) private BigDecimal taxRate = BigDecimal.ZERO;
     @Column(name = "total_amount", nullable = false, precision = 14, scale = 2) private BigDecimal totalAmount = BigDecimal.ZERO;
     private String notes;
     @Column(name = "invoice_id") private UUID invoiceId;

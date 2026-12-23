@@ -30,12 +30,22 @@ public class JobCardController {
     @PreAuthorize("hasAuthority('JOBCARD_READ')")
     public ApiResponse<PageResponse<JobCardService.JobCardSummaryDto>> list(
             @RequestParam(required = false) String status,
+            @RequestParam(required = false) String stateGroup,
+            @RequestParam(required = false, defaultValue = "false") boolean activeOnly,
             @RequestParam(required = false) UUID mechanicId,
             @RequestParam(required = false) String query,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size
     ) {
-        return ApiResponse.ok(PageResponse.from(jobCardService.list(status, mechanicId, query, page, size), j -> j));
+        String effectiveGroup = activeOnly ? "ACTIVE" : stateGroup;
+        return ApiResponse.ok(PageResponse.from(
+                jobCardService.list(status, effectiveGroup, mechanicId, query, page, size), j -> j));
+    }
+
+    @GetMapping("/suggestions")
+    @PreAuthorize("hasAuthority('JOBCARD_READ')")
+    public ApiResponse<JobCardService.ItemSuggestionsDto> suggestions() {
+        return ApiResponse.ok(jobCardService.getSuggestions());
     }
 
     @PostMapping
@@ -89,6 +99,20 @@ public class JobCardController {
         return ApiResponse.ok(jobCardService.addComplaint(id, req.complaintText(), req.severity()));
     }
 
+    @PatchMapping("/{id}/complaints/{complaintId}")
+    @PreAuthorize("hasAnyAuthority('JOBCARD_CREATE','JOBCARD_UPDATE','REPAIR_WRITE')")
+    public ApiResponse<JobCardService.JobCardDetailDto> toggleComplaint(
+            @PathVariable UUID id, @PathVariable UUID complaintId, @RequestBody ToggleCompleteRequest req) {
+        return ApiResponse.ok(jobCardService.toggleComplaintComplete(id, complaintId, req.completed()));
+    }
+
+    @DeleteMapping("/{id}/complaints/{complaintId}")
+    @PreAuthorize("hasAnyAuthority('JOBCARD_CREATE','JOBCARD_UPDATE')")
+    public ApiResponse<JobCardService.JobCardDetailDto> deleteComplaint(
+            @PathVariable UUID id, @PathVariable UUID complaintId) {
+        return ApiResponse.ok(jobCardService.deleteComplaint(id, complaintId));
+    }
+
     @PostMapping("/{id}/inspections")
     @PreAuthorize("hasAuthority('DIAGNOSIS_WRITE')")
     public ApiResponse<JobCardService.JobCardDetailDto> addInspection(@PathVariable UUID id, @Valid @RequestBody InspectionRequest req) {
@@ -109,15 +133,43 @@ public class JobCardController {
     }
 
     @PostMapping("/{id}/parts")
-    @PreAuthorize("hasAnyAuthority('REPAIR_WRITE','INVENTORY_WRITE')")
+    @PreAuthorize("hasAnyAuthority('REPAIR_WRITE','INVENTORY_WRITE','JOBCARD_UPDATE')")
     public ApiResponse<JobCardService.JobCardDetailDto> issuePart(@PathVariable UUID id, @Valid @RequestBody IssuePartRequest req) {
-        return ApiResponse.ok(jobCardService.issuePart(id, req.sparePartId(), req.quantity(), req.unitPrice()));
+        return ApiResponse.ok(jobCardService.issuePart(id, req.sparePartId(), req.partName(), req.quantity(), req.unitPrice()));
+    }
+
+    @PatchMapping("/{id}/parts/{partId}")
+    @PreAuthorize("hasAnyAuthority('REPAIR_WRITE','INVENTORY_WRITE','JOBCARD_UPDATE')")
+    public ApiResponse<JobCardService.JobCardDetailDto> togglePart(
+            @PathVariable UUID id, @PathVariable UUID partId, @RequestBody ToggleCompleteRequest req) {
+        return ApiResponse.ok(jobCardService.togglePartComplete(id, partId, req.completed()));
+    }
+
+    @DeleteMapping("/{id}/parts/{partId}")
+    @PreAuthorize("hasAnyAuthority('REPAIR_WRITE','INVENTORY_WRITE','JOBCARD_UPDATE')")
+    public ApiResponse<JobCardService.JobCardDetailDto> deletePart(
+            @PathVariable UUID id, @PathVariable UUID partId) {
+        return ApiResponse.ok(jobCardService.deletePart(id, partId));
     }
 
     @PostMapping("/{id}/labour")
     @PreAuthorize("hasAnyAuthority('REPAIR_WRITE','ESTIMATE_MANAGE','JOBCARD_UPDATE')")
     public ApiResponse<JobCardService.JobCardDetailDto> addLabour(@PathVariable UUID id, @Valid @RequestBody LabourRequest req) {
-        return ApiResponse.ok(jobCardService.addLabour(id, req.serviceId(), req.description(), req.hours(), req.unitPrice()));
+        return ApiResponse.ok(jobCardService.addLabour(id, req.serviceId(), req.workCategory(), req.description(), req.hours(), req.unitPrice()));
+    }
+
+    @PatchMapping("/{id}/labour/{labourId}")
+    @PreAuthorize("hasAnyAuthority('REPAIR_WRITE','ESTIMATE_MANAGE','JOBCARD_UPDATE')")
+    public ApiResponse<JobCardService.JobCardDetailDto> toggleLabour(
+            @PathVariable UUID id, @PathVariable UUID labourId, @RequestBody ToggleCompleteRequest req) {
+        return ApiResponse.ok(jobCardService.toggleLabourComplete(id, labourId, req.completed()));
+    }
+
+    @DeleteMapping("/{id}/labour/{labourId}")
+    @PreAuthorize("hasAnyAuthority('REPAIR_WRITE','ESTIMATE_MANAGE','JOBCARD_UPDATE')")
+    public ApiResponse<JobCardService.JobCardDetailDto> deleteLabour(
+            @PathVariable UUID id, @PathVariable UUID labourId) {
+        return ApiResponse.ok(jobCardService.deleteLabour(id, labourId));
     }
 
     @PostMapping("/{id}/approval")
@@ -137,14 +189,26 @@ public class JobCardController {
                 .body(pdf);
     }
 
+    @GetMapping("/{id}/bill-pdf")
+    @PreAuthorize("hasAuthority('JOBCARD_READ')")
+    public ResponseEntity<byte[]> billPdf(@PathVariable UUID id) {
+        var detail = jobCardService.getDetail(id);
+        byte[] pdf = pdfService.renderCustomerBillPdf(detail);
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"" + detail.summary().jobCardNumber() + "-BILL.pdf\"")
+                .contentType(MediaType.APPLICATION_PDF)
+                .body(pdf);
+    }
+
     public record StatusRequest(@NotNull JobStatus status, String remarks) {}
     public record AssignMechanicRequest(@NotNull UUID mechanicId) {}
     public record ComplaintRequest(@NotBlank String complaintText, String severity) {}
+    public record ToggleCompleteRequest(boolean completed) {}
     public record InspectionRequest(@NotBlank String findings, String checklistJson) {}
     public record DiagnosisRequest(@NotBlank String title, @NotBlank String details, String confidenceStatus, UUID parentDiagnosisId) {}
     public record RepairRequest(UUID diagnosisId, @NotBlank String description, String additionalFindings,
                                 String qualityCheckNotes, String warrantyInfo, Boolean markCompleted) {}
-    public record IssuePartRequest(@NotNull UUID sparePartId, @NotNull @DecimalMin("0.001") BigDecimal quantity, BigDecimal unitPrice) {}
-    public record LabourRequest(UUID serviceId, String description, BigDecimal hours, BigDecimal unitPrice) {}
+    public record IssuePartRequest(UUID sparePartId, String partName, @NotNull @DecimalMin("0.001") BigDecimal quantity, BigDecimal unitPrice) {}
+    public record LabourRequest(UUID serviceId, String workCategory, String description, BigDecimal hours, BigDecimal unitPrice) {}
     public record ApprovalRequest(boolean approved, String approvedByName, String remarks) {}
 }

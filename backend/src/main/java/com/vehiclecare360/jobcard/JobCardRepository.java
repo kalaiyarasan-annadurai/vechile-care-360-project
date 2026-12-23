@@ -21,6 +21,9 @@ public interface JobCardRepository extends JpaRepository<JobCard, UUID> {
             WHERE jc.organization_id = :orgId
               AND jc.branch_id = :branchId
               AND (:status IS NULL OR :status = '' OR jc.status = :status)
+              AND (:stateGroup IS NULL OR :stateGroup = ''
+                   OR (:stateGroup = 'ACTIVE' AND jc.status NOT IN ('DELIVERED', 'CANCELLED'))
+                   OR (:stateGroup = 'COMPLETED' AND jc.status IN ('DELIVERED', 'CANCELLED')))
               AND (:mechanicId IS NULL OR jc.assigned_mechanic_id = :mechanicId)
               AND (:q = '' OR LOWER(jc.job_card_number) LIKE LOWER(CONCAT('%', :q, '%'))
                    OR (:normQ <> '' AND (COALESCE(v.registration_number_normalized, '') LIKE CONCAT('%', :normQ, '%')
@@ -40,6 +43,9 @@ public interface JobCardRepository extends JpaRepository<JobCard, UUID> {
             WHERE jc.organization_id = :orgId
               AND jc.branch_id = :branchId
               AND (:status IS NULL OR :status = '' OR jc.status = :status)
+              AND (:stateGroup IS NULL OR :stateGroup = ''
+                   OR (:stateGroup = 'ACTIVE' AND jc.status NOT IN ('DELIVERED', 'CANCELLED'))
+                   OR (:stateGroup = 'COMPLETED' AND jc.status IN ('DELIVERED', 'CANCELLED')))
               AND (:mechanicId IS NULL OR jc.assigned_mechanic_id = :mechanicId)
               AND (:q = '' OR LOWER(jc.job_card_number) LIKE LOWER(CONCAT('%', :q, '%'))
                    OR (:normQ <> '' AND (COALESCE(v.registration_number_normalized, '') LIKE CONCAT('%', :normQ, '%')
@@ -56,6 +62,7 @@ public interface JobCardRepository extends JpaRepository<JobCard, UUID> {
             @Param("orgId") UUID orgId,
             @Param("branchId") UUID branchId,
             @Param("status") String status,
+            @Param("stateGroup") String stateGroup,
             @Param("mechanicId") UUID mechanicId,
             @Param("q") String q,
             @Param("normQ") String normQ,

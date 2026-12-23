@@ -184,13 +184,13 @@ class FlexibleJobCardIntakeIntegrationTest {
         assertThat(objectMapper.readTree(s1Res1).path("data").path("summary").path("id").asText())
                 .isEqualTo(objectMapper.readTree(s1Res2).path("data").path("summary").path("id").asText());
 
-        // Scenario 2: Quick Customer + Quick Vehicle without Registration Number (Scenario 7 too)
+        // Scenario 2: Quick Customer (optional mobile) + Quick Vehicle with formatted Registration Number
         String s2Body = String.format("""
                 {"customerMode":"QUICK_REGISTER",
                  "customerInput":{"fullName":"Bala Quick","primaryMobile":"9822222222"},
                  "vehicleMode":"QUICK_REGISTER",
-                 "vehicleInput":{"categoryId":"%s","brandId":"%s","modelName":"Pulsar 150"},
-                 "odometerReading":150,"complaints":[{"complaintText":"New bike pre-reg check","severity":"MEDIUM"}]}
+                 "vehicleInput":{"categoryId":"%s","brandId":"%s","modelName":"Pulsar 150","registrationNumber":"tn70d5313"},
+                 "odometerReading":150,"complaints":[{"complaintText":"New bike check","severity":"MEDIUM"}]}
                 """, vCatId, brandId);
         String s2Res = mockMvc.perform(post("/api/v1/job-cards")
                         .header("Authorization", "Bearer " + receptionistToken)
@@ -201,7 +201,7 @@ class FlexibleJobCardIntakeIntegrationTest {
         assertThat(s2Summary.path("customerIncomplete").asBoolean()).isTrue();
         assertThat(s2Summary.path("vehicleRegistered").asBoolean()).isTrue();
         assertThat(s2Summary.path("vehicleIncomplete").asBoolean()).isTrue();
-        assertThat(s2Summary.path("registrationNumber").asText()).isEqualTo("Unregistered");
+        assertThat(s2Summary.path("registrationNumber").asText()).isEqualTo("TN 70 D 5313");
         assertThat(objectMapper.readTree(s2Res).path("data").path("vehicleSnapshot").path("modelName").asText()).isEqualTo("Pulsar 150");
 
         // Duplicate mobile check during quick creation rejects unless useExistingIfDuplicate=true
@@ -278,13 +278,13 @@ class FlexibleJobCardIntakeIntegrationTest {
         assertThat(s5Data.path("customerRegistered").asBoolean()).isFalse();
         assertThat(s5Data.path("vehicleRegistered").asBoolean()).isFalse();
         assertThat(s5Data.path("customerName").asText()).isEqualTo("Karthik Walkin");
-        assertThat(s5Data.path("registrationNumber").asText()).isEqualTo("TN22JC5555");
+        assertThat(s5Data.path("registrationNumber").asText()).isEqualTo("TN 22 JC 5555");
 
-        // Scenario 6: Existing Customer + Job-Card-Only Vehicle
+        // Scenario 6: Existing Customer + Job-Card-Only Vehicle (mandatory reg number)
         String s6Body = String.format("""
                 {"customerMode":"EXISTING","customerId":"%s",
                  "vehicleMode":"JOB_CARD_ONLY",
-                 "vehicleInput":{"brandName":"Honda","modelName":"Shine"},
+                 "vehicleInput":{"brandName":"Honda","modelName":"Shine","registrationNumber":"tn11bs4050"},
                  "complaints":[{"complaintText":"Mirror replacement","severity":"LOW"}]}
                 """, existingCustomerId);
         String s6Res = mockMvc.perform(post("/api/v1/job-cards")
@@ -336,7 +336,7 @@ class FlexibleJobCardIntakeIntegrationTest {
         JsonNode linkedVehJc = objectMapper.readTree(linkVehRes).path("data");
         assertThat(linkedVehJc.path("summary").path("vehicleRegistered").asBoolean()).isTrue();
         assertThat(linkedVehJc.path("vehicleSnapshot").path("brandName").asText()).isEqualTo("TVS");
-        assertThat(linkedVehJc.path("vehicleSnapshot").path("registrationNumber").asText()).isEqualTo("TN22JC5555");
+        assertThat(linkedVehJc.path("vehicleSnapshot").path("registrationNumber").asText()).isEqualTo("TN 22 JC 5555");
 
         // Complete missing customer details later on quick-created customer
         String quickCustId = s2Summary.path("customerId").asText();

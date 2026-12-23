@@ -28,106 +28,39 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { apiClient, extractErrorMessage, unwrap } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
-import { downloadAuthorizedPdf, formatCurrency, formatDate, formatDateTime, openWhatsappShare } from '../utils/format';
-
-interface EstimateDto {
-  id: string;
-  estimateNumber: string;
-  customerName: string;
-  customerMobile: string;
-  registrationNumber: string;
-  status: string;
-  grandTotal: number;
-  validUntil: string;
-}
+import {
+  downloadAuthorizedPdf,
+  formatCurrency,
+  formatDate,
+  formatDateTime,
+  formatVehicleRegNo,
+  openWhatsappShare,
+} from '../utils/format';
 
 interface InvoiceDetail {
   id: string;
   invoiceNumber: string;
   invoiceType: string;
-  supplyType: string;
-  placeOfSupplyState: string;
   invoiceDate: string;
   status: string;
   customerName: string;
   customerMobile: string;
   registrationNumber: string;
   subtotal: number;
-  discountAmount: number;
-  taxableAmount: number;
-  cgstAmount: number;
-  sgstAmount: number;
-  igstAmount: number;
   grandTotal: number;
   paidAmount: number;
   balanceDue: number;
-  items: Array<{ id: string; description: string; quantity: number; unitPrice: number; taxRate: number; lineTotal: number }>;
+  items: Array<{ id: string; itemType: string; description: string; quantity: number; unitPrice: number; lineTotal: number }>;
   payments: Array<{ id: string; paymentNumber: string; paymentType: string; paymentMethod: string; amount: number; referenceNumber?: string; paymentDate: string }>;
 }
 
-export const EstimatesPage: React.FC = () => {
-  const { t } = useTranslation();
-  const { activeBranchId, hasPermission } = useAuth();
-  const qc = useQueryClient();
-
-  const { data: estimates } = useQuery({
-    queryKey: ['estimates', activeBranchId],
-    queryFn: async () => unwrap<EstimateDto[]>(await apiClient.get('/estimates')),
-  });
-
-  const convertMutation = useMutation({
-    mutationFn: async (estimateId: string) => apiClient.post('/invoices', { estimateId }),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['estimates'] });
-      qc.invalidateQueries({ queryKey: ['invoices'] });
-    },
-  });
-
-  return (
-    <Box>
-      <Typography variant="h5" sx={{ mb: 2 }}>{t('billing.estimatesTitle')}</Typography>
-      <Card>
-        <Table>
-          <TableHead>
-            <TableRow>
-              <TableCell>Estimate #</TableCell>
-              <TableCell>{t('jobCard.customer')}</TableCell>
-              <TableCell>{t('jobCard.vehicle')}</TableCell>
-              <TableCell>{t('app.status')}</TableCell>
-              <TableCell>{t('billing.grandTotal')}</TableCell>
-              <TableCell align="right">{t('app.actions')}</TableCell>
-            </TableRow>
-          </TableHead>
-          <TableBody>
-            {(!estimates || estimates.length === 0) && (
-              <TableRow><TableCell colSpan={6} align="center">{t('app.noData')}</TableCell></TableRow>
-            )}
-            {(estimates || []).map((e) => (
-              <TableRow key={e.id} hover>
-                <TableCell sx={{ fontWeight: 700 }}>{e.estimateNumber}</TableCell>
-                <TableCell>{e.customerName} ({e.customerMobile})</TableCell>
-                <TableCell>{e.registrationNumber}</TableCell>
-                <TableCell><Chip label={e.status} size="small" /></TableCell>
-                <TableCell>{formatCurrency(e.grandTotal)}</TableCell>
-                <TableCell align="right">
-                  <Stack direction="row" spacing={1} justifyContent="flex-end">
-                    <Button size="small" startIcon={<Download />} onClick={() => downloadAuthorizedPdf(`/estimates/${e.id}/pdf`, `${e.estimateNumber}.pdf`)}>
-                      PDF
-                    </Button>
-                    {hasPermission('INVOICE_ISSUE') && e.status !== 'CONVERTED' && (
-                      <Button size="small" variant="contained" onClick={() => convertMutation.mutate(e.id)}>
-                        {t('billing.generateInvoice')}
-                      </Button>
-                    )}
-                  </Stack>
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </Card>
-    </Box>
-  );
+const ITEM_TYPE_LABEL: Record<string, string> = {
+  PART: 'Spare Parts',
+  WELDING: 'Welding Work',
+  ENGINEERING: 'Engineering / Lathe Work',
+  LABOUR: 'Labour',
+  SERVICE: 'Labour',
+  WASH: 'Water Wash',
 };
 
 export const InvoicesPage: React.FC = () => {
@@ -144,12 +77,10 @@ export const InvoicesPage: React.FC = () => {
   const [payAmount, setPayAmount] = useState('');
   const [payRef, setPayRef] = useState('');
 
+  const [newCategory, setNewCategory] = useState('LABOUR');
   const [newDesc, setNewDesc] = useState('');
   const [newPrice, setNewPrice] = useState('');
   const [newQty, setNewQty] = useState('1');
-  const [newTaxRate, setNewTaxRate] = useState('18');
-  const [invoiceType, setInvoiceType] = useState('GST_TAX_INVOICE');
-  const [supplyType, setSupplyType] = useState('INTRA_STATE');
 
   const { data: invoices } = useQuery({
     queryKey: ['invoices', activeBranchId],
@@ -183,9 +114,15 @@ export const InvoicesPage: React.FC = () => {
     mutationFn: async () =>
       unwrap<InvoiceDetail>(
         await apiClient.post('/invoices', {
-          invoiceType,
-          supplyType,
-          items: [{ itemType: 'SERVICE', description: newDesc, quantity: parseFloat(newQty || '1'), unitPrice: parseFloat(newPrice || '0'), discountAmount: 0, taxRate: parseFloat(newTaxRate || '18') }],
+          invoiceType: 'NON_GST_BILL',
+          items: [{
+            itemType: newCategory,
+            description: newDesc.trim(),
+            quantity: parseFloat(newQty || '1'),
+            unitPrice: parseFloat(newPrice || '0'),
+            discountAmount: 0,
+            taxRate: 0,
+          }],
         })
       ),
     onSuccess: (inv) => {
@@ -193,10 +130,28 @@ export const InvoicesPage: React.FC = () => {
       setCreateOpen(false);
       setNewDesc('');
       setNewPrice('');
+      setNewQty('1');
       setSelectedInv(inv);
     },
     onError: (err) => setErrorMsg(extractErrorMessage(err)),
   });
+
+  const groupedItems = (items: InvoiceDetail['items']) => {
+    const groups: Array<{ label: string; rows: InvoiceDetail['items'] }> = [];
+    const order = ['PART', 'WELDING', 'ENGINEERING', 'LABOUR', 'WASH'];
+    for (const key of order) {
+      const rows = items.filter((it) => {
+        const type = (it.itemType || '').toUpperCase();
+        return key === 'LABOUR' ? type === 'LABOUR' || type === 'SERVICE' : type === key;
+      });
+      if (rows.length > 0) {
+        groups.push({ label: ITEM_TYPE_LABEL[key] || key, rows });
+      }
+    }
+    const other = items.filter((it) => !['PART', 'WELDING', 'ENGINEERING', 'LABOUR', 'SERVICE', 'WASH'].includes((it.itemType || '').toUpperCase()));
+    if (other.length > 0) groups.push({ label: 'Other', rows: other });
+    return groups;
+  };
 
   return (
     <Box>
@@ -219,7 +174,7 @@ export const InvoicesPage: React.FC = () => {
               <TableCell>{t('jobCard.customer')} / {t('jobCard.vehicle')}</TableCell>
               <TableCell>{t('app.date')}</TableCell>
               <TableCell>{t('app.status')}</TableCell>
-              <TableCell>{t('billing.grandTotal')}</TableCell>
+              <TableCell>{t('app.total')}</TableCell>
               <TableCell>{t('billing.balanceDue')}</TableCell>
               <TableCell align="right">{t('app.actions')}</TableCell>
             </TableRow>
@@ -233,7 +188,11 @@ export const InvoicesPage: React.FC = () => {
                 <TableCell sx={{ fontWeight: 700 }}>{inv.invoiceNumber}</TableCell>
                 <TableCell>
                   {inv.customerName}
-                  {inv.registrationNumber && <Typography variant="caption" color="text.secondary" display="block">{inv.registrationNumber}</Typography>}
+                  {inv.registrationNumber && (
+                    <Typography variant="caption" color="text.secondary" display="block">
+                      {formatVehicleRegNo(inv.registrationNumber)}
+                    </Typography>
+                  )}
                 </TableCell>
                 <TableCell>{formatDate(inv.invoiceDate)}</TableCell>
                 <TableCell>
@@ -258,7 +217,7 @@ export const InvoicesPage: React.FC = () => {
         </Table>
       </Card>
 
-      {/* Invoice Detail & Payment Drawer */}
+      {/* Bill Detail & Payment Drawer */}
       <Drawer anchor="right" open={Boolean(selectedInv)} onClose={() => setSelectedInv(null)} sx={{ '& .MuiDrawer-paper': { width: { xs: '100%', sm: 540 }, p: 3 } }}>
         {selectedInv && (
           <Box>
@@ -267,10 +226,11 @@ export const InvoicesPage: React.FC = () => {
               <Button size="small" onClick={() => setSelectedInv(null)}>{t('app.close')}</Button>
             </Box>
             <Typography variant="body2" color="text.secondary">
-              {selectedInv.invoiceType} • {selectedInv.supplyType} • {formatDate(selectedInv.invoiceDate)}
+              {formatDate(selectedInv.invoiceDate)}
             </Typography>
             <Typography variant="body2" fontWeight={600} sx={{ mt: 1 }}>
-              {selectedInv.customerName} ({selectedInv.customerMobile}) {selectedInv.registrationNumber ? `• ${selectedInv.registrationNumber}` : ''}
+              {selectedInv.customerName}{selectedInv.customerMobile ? ` (${selectedInv.customerMobile})` : ''}
+              {selectedInv.registrationNumber ? ` • ${formatVehicleRegNo(selectedInv.registrationNumber)}` : ''}
             </Typography>
 
             <Stack direction="row" spacing={1} sx={{ my: 2 }} flexWrap="wrap">
@@ -285,7 +245,7 @@ export const InvoicesPage: React.FC = () => {
                 onClick={() =>
                   openWhatsappShare(
                     selectedInv.customerMobile,
-                    `Invoice ${selectedInv.invoiceNumber} from VehicleCare 360: Total ${formatCurrency(selectedInv.grandTotal)}, Balance Due ${formatCurrency(selectedInv.balanceDue)}.`
+                    `Bill ${selectedInv.invoiceNumber} from VehicleCare 360: Total ${formatCurrency(selectedInv.grandTotal)}, Balance Due ${formatCurrency(selectedInv.balanceDue)}.`
                   )
                 }
               >
@@ -307,22 +267,21 @@ export const InvoicesPage: React.FC = () => {
             </Stack>
 
             <Divider sx={{ my: 1.5 }} />
-            <Stack spacing={0.75} sx={{ mb: 2 }}>
-              {selectedInv.items.map((item) => (
-                <Box key={item.id} sx={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <Typography variant="body2">{item.description} (×{item.quantity} @ {item.taxRate}%)</Typography>
-                  <Typography variant="body2" fontWeight={600}>{formatCurrency(item.lineTotal)}</Typography>
+            <Stack spacing={1.5} sx={{ mb: 2 }}>
+              {groupedItems(selectedInv.items).map((grp) => (
+                <Box key={grp.label}>
+                  <Typography variant="caption" fontWeight={700} color="primary.main">{grp.label}</Typography>
+                  {grp.rows.map((item) => (
+                    <Box key={item.id} sx={{ display: 'flex', justifyContent: 'space-between', py: 0.25 }}>
+                      <Typography variant="body2">{item.description} (×{item.quantity})</Typography>
+                      <Typography variant="body2" fontWeight={600}>{formatCurrency(item.lineTotal)}</Typography>
+                    </Box>
+                  ))}
                 </Box>
               ))}
             </Stack>
             <Divider sx={{ my: 1.5 }} />
-            <Typography variant="body2">{t('billing.taxable')}: {formatCurrency(selectedInv.taxableAmount)}</Typography>
-            {selectedInv.supplyType === 'INTRA_STATE' ? (
-              <Typography variant="body2">{t('billing.cgst')}: {formatCurrency(selectedInv.cgstAmount)} | {t('billing.sgst')}: {formatCurrency(selectedInv.sgstAmount)}</Typography>
-            ) : (
-              <Typography variant="body2">{t('billing.igst')}: {formatCurrency(selectedInv.igstAmount)}</Typography>
-            )}
-            <Typography variant="h6" sx={{ mt: 1 }}>{t('billing.grandTotal')}: {formatCurrency(selectedInv.grandTotal)}</Typography>
+            <Typography variant="h6">{t('app.total')}: {formatCurrency(selectedInv.grandTotal)}</Typography>
             <Typography variant="body2" color="success.main">{t('billing.paidAmount')}: {formatCurrency(selectedInv.paidAmount)}</Typography>
             <Typography variant="body1" fontWeight={700} color="error.main">{t('billing.balanceDue')}: {formatCurrency(selectedInv.balanceDue)}</Typography>
 
@@ -370,43 +329,34 @@ export const InvoicesPage: React.FC = () => {
         </DialogActions>
       </Dialog>
 
-      {/* Direct Invoice Dialog */}
+      {/* Direct Customer Bill Dialog (NO GST) */}
       <Dialog open={createOpen} onClose={() => setCreateOpen(false)} maxWidth="sm" fullWidth>
         <DialogTitle>{t('billing.generateInvoice')}</DialogTitle>
         <DialogContent>
           <Stack spacing={2} sx={{ mt: 1 }}>
+            <TextField select label="Category" size="small" fullWidth value={newCategory} onChange={(e) => setNewCategory(e.target.value)}>
+              <MenuItem value="PART">Spare Parts</MenuItem>
+              <MenuItem value="WELDING">Welding Work</MenuItem>
+              <MenuItem value="ENGINEERING">Engineering / Lathe Work</MenuItem>
+              <MenuItem value="LABOUR">Labour</MenuItem>
+            </TextField>
+            <TextField label="Description" size="small" value={newDesc} onChange={(e) => setNewDesc(e.target.value)} />
             <Grid container spacing={2}>
               <Grid size={{ xs: 6 }}>
-                <TextField select label={t('billing.invoiceType')} size="small" fullWidth value={invoiceType} onChange={(e) => setInvoiceType(e.target.value)}>
-                  <MenuItem value="GST_TAX_INVOICE">GST Tax Invoice</MenuItem>
-                  <MenuItem value="NON_GST_BILL">Non-GST Bill</MenuItem>
-                  <MenuItem value="PRO_FORMA">Pro Forma</MenuItem>
-                </TextField>
-              </Grid>
-              <Grid size={{ xs: 6 }}>
-                <TextField select label={t('billing.supplyType')} size="small" fullWidth value={supplyType} onChange={(e) => setSupplyType(e.target.value)}>
-                  <MenuItem value="INTRA_STATE">Intra-State (CGST + SGST)</MenuItem>
-                  <MenuItem value="INTER_STATE">Inter-State (IGST)</MenuItem>
-                </TextField>
-              </Grid>
-            </Grid>
-            <TextField label="Service / Item Description" size="small" value={newDesc} onChange={(e) => setNewDesc(e.target.value)} />
-            <Grid container spacing={2}>
-              <Grid size={{ xs: 4 }}>
                 <TextField label="Qty" type="number" size="small" fullWidth value={newQty} onChange={(e) => setNewQty(e.target.value)} />
               </Grid>
-              <Grid size={{ xs: 4 }}>
-                <TextField label="Unit Price" type="number" size="small" fullWidth value={newPrice} onChange={(e) => setNewPrice(e.target.value)} />
-              </Grid>
-              <Grid size={{ xs: 4 }}>
-                <TextField label="GST %" type="number" size="small" fullWidth value={newTaxRate} onChange={(e) => setNewTaxRate(e.target.value)} />
+              <Grid size={{ xs: 6 }}>
+                <TextField label="Price (₹)" type="number" size="small" fullWidth value={newPrice} onChange={(e) => setNewPrice(e.target.value)} />
               </Grid>
             </Grid>
+            <Typography variant="subtitle2" color="primary.main">
+              Total: {formatCurrency((parseFloat(newQty || '1') || 0) * (parseFloat(newPrice || '0') || 0))}
+            </Typography>
           </Stack>
         </DialogContent>
         <DialogActions>
           <Button onClick={() => setCreateOpen(false)}>{t('app.cancel')}</Button>
-          <Button variant="contained" disabled={!newDesc || !newPrice || createMutation.isPending} onClick={() => createMutation.mutate()}>
+          <Button variant="contained" disabled={!newDesc.trim() || !newPrice || createMutation.isPending} onClick={() => createMutation.mutate()}>
             {t('app.create')}
           </Button>
         </DialogActions>

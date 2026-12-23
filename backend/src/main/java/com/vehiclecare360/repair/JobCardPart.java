@@ -12,12 +12,14 @@ public class JobCardPart {
     @Column(name = "organization_id", nullable = false) private UUID organizationId;
     @Column(name = "branch_id", nullable = false) private UUID branchId;
     @Column(name = "job_card_id", nullable = false) private UUID jobCardId;
-    @Column(name = "spare_part_id", nullable = false) private UUID sparePartId;
+    @Column(name = "spare_part_id") private UUID sparePartId;
     @Column(name = "part_name_snapshot", nullable = false, length = 160) private String partNameSnapshot;
     @Column(nullable = false, precision = 12, scale = 3) private BigDecimal quantity;
     @Column(name = "unit_price", nullable = false, precision = 14, scale = 2) private BigDecimal unitPrice;
-    @Column(name = "tax_rate", nullable = false, precision = 5, scale = 2) private BigDecimal taxRate = BigDecimal.valueOf(18);
+    @Column(name = "tax_rate", nullable = false, precision = 5, scale = 2) private BigDecimal taxRate = BigDecimal.ZERO;
     @Column(name = "total_amount", nullable = false, precision = 14, scale = 2) private BigDecimal totalAmount;
+    @Column(name = "is_completed", nullable = false) private boolean completed = false;
+    @Column(name = "completed_at") private Instant completedAt;
     @Column(name = "issued_by") private UUID issuedBy;
     @Column(name = "issued_at", nullable = false) private Instant issuedAt = Instant.now();
 
@@ -40,6 +42,10 @@ public class JobCardPart {
     public void setTaxRate(BigDecimal taxRate) { this.taxRate = taxRate; }
     public BigDecimal getTotalAmount() { return totalAmount; }
     public void setTotalAmount(BigDecimal totalAmount) { this.totalAmount = totalAmount; }
+    public boolean isCompleted() { return completed; }
+    public void setCompleted(boolean completed) { this.completed = completed; }
+    public Instant getCompletedAt() { return completedAt; }
+    public void setCompletedAt(Instant completedAt) { this.completedAt = completedAt; }
     public UUID getIssuedBy() { return issuedBy; }
     public void setIssuedBy(UUID issuedBy) { this.issuedBy = issuedBy; }
     public Instant getIssuedAt() { return issuedAt; }

@@ -32,8 +32,8 @@ public class ReportingController {
         long todayJobCards = 0, vehiclesReceived = 0, inProgress = 0, awaitingApproval = 0, readyForDelivery = 0;
         if (canSeeOps) {
             todayJobCards = countQuery("SELECT COUNT(*) FROM job_cards WHERE organization_id=:o AND branch_id=:b AND arrival_at::date = CURRENT_DATE", orgId, branchId);
-            vehiclesReceived = countQuery("SELECT COUNT(*) FROM job_cards WHERE organization_id=:o AND branch_id=:b AND status IN ('VEHICLE_RECEIVED','INSPECTION_PENDING')", orgId, branchId);
-            inProgress = countQuery("SELECT COUNT(*) FROM job_cards WHERE organization_id=:o AND branch_id=:b AND status IN ('DIAGNOSIS_IN_PROGRESS','REPAIR_IN_PROGRESS','WAITING_FOR_PARTS','QUALITY_CHECK')", orgId, branchId);
+            vehiclesReceived = countQuery("SELECT COUNT(*) FROM job_cards WHERE organization_id=:o AND branch_id=:b AND status IN ('DRAFT','VEHICLE_RECEIVED','INSPECTION_PENDING')", orgId, branchId);
+            inProgress = countQuery("SELECT COUNT(*) FROM job_cards WHERE organization_id=:o AND branch_id=:b AND status IN ('DIAGNOSIS_IN_PROGRESS','ESTIMATE_PENDING','WAITING_FOR_CUSTOMER_APPROVAL','APPROVED','REPAIR_IN_PROGRESS','WAITING_FOR_PARTS','QUALITY_CHECK')", orgId, branchId);
             awaitingApproval = countQuery("SELECT COUNT(*) FROM job_cards WHERE organization_id=:o AND branch_id=:b AND status IN ('ESTIMATE_PENDING','WAITING_FOR_CUSTOMER_APPROVAL')", orgId, branchId);
             readyForDelivery = countQuery("SELECT COUNT(*) FROM job_cards WHERE organization_id=:o AND branch_id=:b AND status = 'READY_FOR_DELIVERY'", orgId, branchId);
         }

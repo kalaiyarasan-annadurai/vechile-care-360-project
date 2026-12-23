@@ -20,7 +20,7 @@ public class Invoice {
     @Column(name = "wash_booking_id") private UUID washBookingId;
     @Column(name = "estimate_id") private UUID estimateId;
     @Column(name = "invoice_number", nullable = false, length = 40) private String invoiceNumber;
-    @Column(name = "invoice_type", nullable = false, length = 30) private String invoiceType = "GST_TAX_INVOICE";
+    @Column(name = "invoice_type", nullable = false, length = 30) private String invoiceType = "NON_GST_BILL";
     @Column(name = "supply_type", nullable = false, length = 20) private String supplyType = "INTRA_STATE";
     @Column(name = "financial_year", nullable = false, length = 16) private String financialYear;
     @Column(name = "place_of_supply_state", length = 80) private String placeOfSupplyState;

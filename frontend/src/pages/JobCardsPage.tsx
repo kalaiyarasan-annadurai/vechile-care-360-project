@@ -37,7 +37,7 @@ import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { apiClient, extractErrorMessage, unwrap } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
-import { formatCurrency, formatDateTime } from '../utils/format';
+import { formatCurrency, formatDateTime, formatVehicleRegNo, lookupStateFromPostalCode } from '../utils/format';
 
 interface JobCardSummary {
   id: string;
@@ -87,11 +87,28 @@ interface VehicleOption {
 type IntakeMode = 'EXISTING' | 'NEW';
 
 const JOB_STATUSES = [
-  'DRAFT', 'VEHICLE_RECEIVED', 'INSPECTION_PENDING', 'DIAGNOSIS_IN_PROGRESS',
-  'ESTIMATE_PENDING', 'WAITING_FOR_CUSTOMER_APPROVAL', 'APPROVED',
-  'REPAIR_IN_PROGRESS', 'WAITING_FOR_PARTS', 'QUALITY_CHECK',
-  'READY_FOR_DELIVERY', 'DELIVERED', 'CANCELLED',
+  'VEHICLE_RECEIVED',
+  'REPAIR_IN_PROGRESS',
+  'READY_FOR_DELIVERY',
+  'DELIVERED',
+  'CANCELLED',
 ];
+
+const NEXT_SIMPLE_STATUS: Record<string, string | null> = {
+  DRAFT: 'REPAIR_IN_PROGRESS',
+  VEHICLE_RECEIVED: 'REPAIR_IN_PROGRESS',
+  INSPECTION_PENDING: 'REPAIR_IN_PROGRESS',
+  DIAGNOSIS_IN_PROGRESS: 'READY_FOR_DELIVERY',
+  ESTIMATE_PENDING: 'READY_FOR_DELIVERY',
+  WAITING_FOR_CUSTOMER_APPROVAL: 'READY_FOR_DELIVERY',
+  APPROVED: 'REPAIR_IN_PROGRESS',
+  REPAIR_IN_PROGRESS: 'READY_FOR_DELIVERY',
+  WAITING_FOR_PARTS: 'REPAIR_IN_PROGRESS',
+  QUALITY_CHECK: 'READY_FOR_DELIVERY',
+  READY_FOR_DELIVERY: 'DELIVERED',
+  DELIVERED: null,
+  CANCELLED: null,
+};
 
 const newIdempotencyKey = () =>
   typeof crypto !== 'undefined' && crypto.randomUUID
@@ -107,6 +124,7 @@ export const JobCardsPage: React.FC = () => {
   const qc = useQueryClient();
 
   const [query, setQuery] = useState('');
+  const [stateGroup, setStateGroup] = useState<'ACTIVE' | 'COMPLETED' | ''>('ACTIVE');
   const [statusFilter, setStatusFilter] = useState('');
   const [createOpen, setCreateOpen] = useState(false);
   const [formError, setFormError] = useState('');
@@ -159,11 +177,23 @@ export const JobCardsPage: React.FC = () => {
   const [mechanicId, setMechanicId] = useState('');
 
   const { data: listData } = useQuery({
-    queryKey: ['job-cards', activeBranchId, query, statusFilter],
+    queryKey: ['job-cards', activeBranchId, query, stateGroup, statusFilter],
     queryFn: async () =>
       unwrap<{ content: JobCardSummary[] }>(
-        await apiClient.get(`/job-cards?query=${encodeURIComponent(query)}&status=${encodeURIComponent(statusFilter)}&size=50`)
+        await apiClient.get(
+          `/job-cards?query=${encodeURIComponent(query)}&stateGroup=${encodeURIComponent(stateGroup)}&status=${encodeURIComponent(statusFilter)}&size=50`
+        )
       ),
+  });
+
+  const quickStatusMutation = useMutation({
+    mutationFn: async ({ id, status }: { id: string; status: string }) =>
+      apiClient.patch(`/job-cards/${id}/status`, { status }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['job-cards'] });
+      qc.invalidateQueries({ queryKey: ['dashboard'] });
+      qc.invalidateQueries({ queryKey: ['dashboard-jobs'] });
+    },
   });
 
   const { data: customers } = useQuery({
@@ -296,7 +326,7 @@ export const JobCardsPage: React.FC = () => {
           custInputMode === 'NEW'
             ? {
                 fullName: custName.trim(),
-                primaryMobile: custMobile.trim(),
+                primaryMobile: custMobile.trim() || null,
                 altMobile: custAltMobile.trim() || null,
                 email: custEmail.trim() || null,
                 address: custAddress.trim() || null,
@@ -318,7 +348,7 @@ export const JobCardsPage: React.FC = () => {
                 brandName: selectedBrandName,
                 modelId: vehModelId || null,
                 modelName: selectedModelName,
-                registrationNumber: vehRegNo.trim() || null,
+                registrationNumber: formatVehicleRegNo(vehRegNo) || null,
                 variant: vehVariant.trim() || null,
                 manufacturingYear: vehYear ? parseInt(vehYear, 10) : null,
                 fuelType: vehFuelType.trim() || null,
@@ -360,18 +390,19 @@ export const JobCardsPage: React.FC = () => {
     const custValid =
       custInputMode === 'EXISTING'
         ? Boolean(selectedCustomer)
-        : custName.trim().length >= 2 && custMobile.replace(/[^0-9]/g, '').length >= 8;
+        : custName.trim().length >= 2 && (custMobile.trim() === '' || custMobile.replace(/[^0-9]/g, '').length >= 8);
+    const formattedReg = formatVehicleRegNo(vehRegNo);
     const vehValid =
       vehInputMode === 'EXISTING'
         ? Boolean(selectedVehicle)
         : saveVehicleMaster
-        ? Boolean(vehCategoryId && vehBrandId)
-        : Boolean(vehCategoryId || vehBrandId || vehRegNo.trim() || vehModelText.trim());
+        ? Boolean(vehCategoryId && vehBrandId && formattedReg)
+        : Boolean(formattedReg);
     const mismatchOk = !vehicleOwnershipMismatch || ownershipOverride;
     return custValid && vehValid && mismatchOk && !createMutation.isPending;
   }, [
     custInputMode, selectedCustomer, custName, custMobile,
-    vehInputMode, selectedVehicle, saveVehicleMaster, vehCategoryId, vehBrandId, vehRegNo, vehModelText,
+    vehInputMode, selectedVehicle, saveVehicleMaster, vehCategoryId, vehBrandId, vehRegNo,
     vehicleOwnershipMismatch, ownershipOverride, createMutation.isPending,
   ]);
 
@@ -396,6 +427,24 @@ export const JobCardsPage: React.FC = () => {
           </Button>
         )}
       </Box>
+
+      <Stack direction="row" spacing={1} sx={{ mb: 2, flexWrap: 'wrap', gap: 1 }} alignItems="center">
+        <ToggleButtonGroup
+          size="small"
+          exclusive
+          value={stateGroup}
+          onChange={(_, val) => {
+            if (val !== null) {
+              setStateGroup(val);
+              setStatusFilter('');
+            }
+          }}
+        >
+          <ToggleButton value="ACTIVE">Active</ToggleButton>
+          <ToggleButton value="COMPLETED">Delivered / History</ToggleButton>
+          <ToggleButton value="">All</ToggleButton>
+        </ToggleButtonGroup>
+      </Stack>
 
       <Grid container spacing={1.5} sx={{ mb: 2 }}>
         <Grid size={{ xs: 12, sm: 8 }}>
@@ -429,28 +478,57 @@ export const JobCardsPage: React.FC = () => {
 
       {isMobile ? (
         <Stack spacing={1.5}>
-          {jobs.map((jc) => (
-            <Card key={jc.id} onClick={() => navigate(`/job-cards/${jc.id}`)} sx={{ cursor: 'pointer' }}>
-              <CardContent>
-                <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 1 }}>
-                  <Typography variant="subtitle1" fontWeight={700}>{jc.jobCardNumber}</Typography>
-                  <Chip label={t(`jobCard.statuses.${jc.status}`, jc.status)} size="small" color="primary" />
-                </Box>
-                <Typography variant="body2" fontWeight={600} sx={{ mt: 0.5 }}>{jc.registrationNumber} • {jc.vehicleName}</Typography>
-                <Typography variant="caption" color="text.secondary" display="block">
-                  {jc.customerName} ({jc.customerMobile}) • {jc.assignedMechanicName || 'Unassigned'}
-                </Typography>
-                <Stack direction="row" spacing={0.5} sx={{ mt: 0.75, flexWrap: 'wrap', gap: 0.5 }}>
-                  {!jc.customerRegistered && <Chip size="small" color="warning" variant="outlined" label={t('jobCard.jobCardOnlyBadge')} />}
-                  {jc.customerRegistered && jc.customerIncomplete && <Chip size="small" color="info" variant="outlined" label={t('jobCard.incompleteProfile')} />}
-                  {!jc.vehicleRegistered && <Chip size="small" color="warning" variant="outlined" label={`${t('jobCard.vehicle')}: ${t('jobCard.notRegistered')}`} />}
-                </Stack>
-                <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 0.5 }}>
-                  {formatDateTime(jc.arrivalAt)}
-                </Typography>
-              </CardContent>
-            </Card>
-          ))}
+          {jobs.length === 0 && (
+            <Typography color="text.secondary" sx={{ textAlign: 'center', py: 4 }}>{t('app.noData')}</Typography>
+          )}
+          {jobs.map((jc) => {
+            const nextSt = NEXT_SIMPLE_STATUS[jc.status];
+            return (
+              <Card key={jc.id} onClick={() => navigate(`/job-cards/${jc.id}`)} sx={{ cursor: 'pointer' }}>
+                <CardContent>
+                  <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 1, mb: 0.75 }}>
+                    <Chip label={jc.jobCardNumber} size="small" color="primary" sx={{ fontWeight: 700 }} />
+                    <Chip
+                      label={t(`jobCard.statuses.${jc.status}`, jc.status)}
+                      size="small"
+                      color={jc.status === 'DELIVERED' || jc.status === 'READY_FOR_DELIVERY' ? 'success' : 'info'}
+                    />
+                  </Box>
+                  <Typography variant="h6" sx={{ fontWeight: 700 }}>
+                    {formatVehicleRegNo(jc.registrationNumber) || jc.registrationNumber}
+                  </Typography>
+                  {jc.vehicleName && (
+                    <Typography variant="body2" fontWeight={600}>{jc.vehicleName}</Typography>
+                  )}
+                  <Typography variant="caption" color="text.secondary" display="block">
+                    {jc.customerName}{jc.customerMobile ? ` (${jc.customerMobile})` : ''}
+                  </Typography>
+                  <Typography variant="caption" color="text.secondary" display="block">
+                    {formatDateTime(jc.arrivalAt)}
+                  </Typography>
+                  {jc.estimateAmount !== null && jc.estimateAmount > 0 && (
+                    <Typography variant="subtitle2" color="primary.main" sx={{ mt: 0.75 }}>
+                      {formatCurrency(jc.estimateAmount)}
+                    </Typography>
+                  )}
+                  {hasPermission('JOBCARD_UPDATE') && nextSt && (
+                    <Button
+                      variant="contained"
+                      size="small"
+                      fullWidth
+                      sx={{ mt: 1.5 }}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        quickStatusMutation.mutate({ id: jc.id, status: nextSt });
+                      }}
+                    >
+                      → {t(`jobCard.statuses.${nextSt}`, nextSt)}
+                    </Button>
+                  )}
+                </CardContent>
+              </Card>
+            );
+          })}
         </Stack>
       ) : (
         <Card>
@@ -462,7 +540,7 @@ export const JobCardsPage: React.FC = () => {
                 <TableCell>{t('jobCard.customer')}</TableCell>
                 <TableCell>{t('jobCard.assignedMechanic')}</TableCell>
                 <TableCell>{t('app.status')}</TableCell>
-                <TableCell>{t('jobCard.estimateAmount')}</TableCell>
+                <TableCell>{t('app.total')}</TableCell>
                 <TableCell>{t('app.date')}</TableCell>
               </TableRow>
             </TableHead>
@@ -474,23 +552,26 @@ export const JobCardsPage: React.FC = () => {
                 <TableRow key={jc.id} hover onClick={() => navigate(`/job-cards/${jc.id}`)} sx={{ cursor: 'pointer' }}>
                   <TableCell sx={{ fontWeight: 700 }}>{jc.jobCardNumber}</TableCell>
                   <TableCell>
-                    <Stack direction="row" spacing={0.75} alignItems="center">
-                      <Typography variant="body2" fontWeight={600}>{jc.registrationNumber}</Typography>
-                      {!jc.vehicleRegistered && <Chip label={t('jobCard.notRegistered')} size="small" color="warning" variant="outlined" />}
-                      {jc.vehicleRegistered && jc.vehicleIncomplete && <Chip label={t('jobCard.incompleteProfile')} size="small" color="info" variant="outlined" />}
-                    </Stack>
+                    <Typography variant="body2" fontWeight={700}>
+                      {formatVehicleRegNo(jc.registrationNumber) || jc.registrationNumber}
+                    </Typography>
                     <Typography variant="caption" color="text.secondary">{jc.vehicleName}</Typography>
                   </TableCell>
                   <TableCell>
-                    <Stack direction="row" spacing={0.75} alignItems="center">
-                      <Typography variant="body2">{jc.customerName}</Typography>
-                      {!jc.customerRegistered && <Chip label={t('jobCard.jobCardOnlyBadge')} size="small" color="warning" variant="outlined" />}
-                      {jc.customerRegistered && jc.customerIncomplete && <Chip label={t('jobCard.incompleteProfile')} size="small" color="info" variant="outlined" />}
-                    </Stack>
-                    <Typography variant="caption" color="text.secondary">{jc.customerMobile}</Typography>
+                    <Typography variant="body2">{jc.customerName}</Typography>
+                    {jc.customerMobile && (
+                      <Typography variant="caption" color="text.secondary">{jc.customerMobile}</Typography>
+                    )}
                   </TableCell>
                   <TableCell>{jc.assignedMechanicName || '—'}</TableCell>
-                  <TableCell><Chip label={t(`jobCard.statuses.${jc.status}`, jc.status)} size="small" color="primary" variant="outlined" /></TableCell>
+                  <TableCell>
+                    <Chip
+                      label={t(`jobCard.statuses.${jc.status}`, jc.status)}
+                      size="small"
+                      color={jc.status === 'DELIVERED' || jc.status === 'READY_FOR_DELIVERY' ? 'success' : 'primary'}
+                      variant="outlined"
+                    />
+                  </TableCell>
                   <TableCell>{jc.estimateAmount !== null ? formatCurrency(jc.estimateAmount) : '—'}</TableCell>
                   <TableCell>{formatDateTime(jc.arrivalAt)}</TableCell>
                 </TableRow>
@@ -549,7 +630,7 @@ export const JobCardsPage: React.FC = () => {
                     </Grid>
                     <Grid size={{ xs: 12, sm: 6 }}>
                       <TextField
-                        label={`${t('customer.primaryMobile')} *`}
+                        label={`${t('customer.primaryMobile')} (${t('jobCard.optional')})`}
                         size="small"
                         fullWidth
                         value={custMobile}
@@ -618,7 +699,21 @@ export const JobCardsPage: React.FC = () => {
                           <TextField label={t('customer.state')} size="small" fullWidth value={custState} onChange={(e) => setCustState(e.target.value)} />
                         </Grid>
                         <Grid size={{ xs: 12, sm: 4 }}>
-                          <TextField label={t('customer.postalCode')} size="small" fullWidth value={custPostalCode} onChange={(e) => setCustPostalCode(e.target.value)} />
+                          <TextField
+                            label={t('customer.postalCode')}
+                            size="small"
+                            fullWidth
+                            value={custPostalCode}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setCustPostalCode(val);
+                              const detected = lookupStateFromPostalCode(val);
+                              if (detected) {
+                                setCustState(detected);
+                              }
+                            }}
+                            helperText={custPostalCode.replace(/\D/g, '').length === 6 && !lookupStateFromPostalCode(custPostalCode) ? 'Enter state manually' : ''}
+                          />
                         </Grid>
                         <Grid size={{ xs: 12 }}>
                           <TextField label={t('jobCard.customerNotes')} size="small" fullWidth value={custNotes} onChange={(e) => setCustNotes(e.target.value)} />
@@ -662,7 +757,7 @@ export const JobCardsPage: React.FC = () => {
                       }
                     }}
                     getOptionLabel={(v) =>
-                      `${v.registrationNumber || t('jobCard.notRegistered')} — ${v.brandName || ''} ${v.modelName || ''} (${v.customerName || t('jobCard.notRegistered')})`
+                      `${formatVehicleRegNo(v.registrationNumber) || t('jobCard.notRegistered')} — ${v.brandName || ''} ${v.modelName || ''} (${v.customerName || t('jobCard.notRegistered')})`
                     }
                     renderInput={(params) => (
                       <TextField {...params} size="small" label={t('jobCard.selectExistingVehicle')} />
@@ -749,12 +844,15 @@ export const JobCardsPage: React.FC = () => {
                     </Grid>
                     <Grid size={{ xs: 12, sm: 6 }}>
                       <TextField
-                        label={`${t('vehicle.registrationNumber')} (${t('jobCard.optional')})`}
+                        label={`${t('vehicle.registrationNumber')} *`}
+                        required
                         size="small"
                         fullWidth
-                        placeholder="TN09AB1234"
+                        placeholder="TN 70 D 5313"
                         value={vehRegNo}
                         onChange={(e) => setVehRegNo(e.target.value.toUpperCase())}
+                        onBlur={() => setVehRegNo(formatVehicleRegNo(vehRegNo))}
+                        helperText={formatVehicleRegNo(vehRegNo) ? `Saved as: ${formatVehicleRegNo(vehRegNo)}` : 'Format: TN 70 D 5313'}
                       />
                     </Grid>
                   </Grid>

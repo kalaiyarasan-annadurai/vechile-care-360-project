@@ -9,10 +9,10 @@ import i18n from './i18n';
 import { LoginPage } from './pages/LoginPage';
 import { JobCardsPage } from './pages/JobCardsPage';
 import { TutorialPage } from './pages/TutorialPage';
-import { AssistantPage } from './pages/AssistantPage';
 import { AppShell } from './components/AppShell';
 import { AuthProvider, UserProfile } from './auth/AuthContext';
 import { apiClient, tokenStorage } from './api/client';
+import { formatVehicleRegNo, lookupStateFromPostalCode } from './utils/format';
 
 vi.mock('./api/client', () => ({
   apiClient: {
@@ -33,6 +33,18 @@ vi.mock('./api/client', () => ({
 }));
 
 describe('VehicleCare 360 Frontend', () => {
+  it('formats vehicle registration numbers and resolves Indian PIN states', () => {
+    expect(formatVehicleRegNo('Tn11bs4050')).toBe('TN 11 BS 4050');
+    expect(formatVehicleRegNo('TN70D5313')).toBe('TN 70 D 5313');
+    expect(formatVehicleRegNo('tn 70-d-5313')).toBe('TN 70 D 5313');
+    expect(formatVehicleRegNo('22bh1234aa')).toBe('22 BH 1234 AA');
+
+    expect(lookupStateFromPostalCode('635303')).toBe('Tamil Nadu');
+    expect(lookupStateFromPostalCode('560001')).toBe('Karnataka');
+    expect(lookupStateFromPostalCode('605001')).toBe('Puducherry');
+    expect(lookupStateFromPostalCode('123')).toBeNull();
+  });
+
   it('renders login page and switches between English and Tamil', async () => {
     await i18n.changeLanguage('en');
     const qc = new QueryClient();
@@ -58,24 +70,28 @@ describe('VehicleCare 360 Frontend', () => {
     expect(await screen.findByText(/வெஹிகிள்கேர் 360 உள்நுழைவு/i)).toBeInTheDocument();
   });
 
-  it('hides restricted financial navigation items for MECHANIC role', async () => {
+  it('removes AI and crossed-out sidebar screens while keeping Water Wash and core menu items', async () => {
     await i18n.changeLanguage('en');
-    const mechanicProfile: UserProfile = {
+    const ownerProfile: UserProfile = {
       id: 'u1',
       organizationId: 'org1',
       organizationName: 'Apex Auto Care',
       primaryBranchId: 'b1',
-      fullName: 'Murugan Vel',
-      email: 'mechanic@vehiclecare360.local',
-      mobile: '9840011004',
+      fullName: 'Karthik Owner',
+      email: 'owner@vehiclecare360.local',
+      mobile: '9840011001',
       preferredLanguage: 'en',
-      roles: ['MECHANIC'],
-      permissions: ['CUSTOMER_READ', 'VEHICLE_READ', 'JOBCARD_READ', 'JOBCARD_UPDATE', 'DIAGNOSIS_WRITE', 'REPAIR_WRITE', 'INVENTORY_READ', 'REPORT_VIEW_OPS'],
+      roles: ['OWNER'],
+      permissions: [
+        'CUSTOMER_READ', 'VEHICLE_READ', 'JOBCARD_READ', 'WASH_READ',
+        'ESTIMATE_MANAGE', 'INVOICE_READ', 'INVENTORY_READ', 'EXPENSE_READ',
+        'APPOINTMENT_MANAGE', 'REPORT_VIEW_OPS', 'CATALOG_MANAGE', 'AUDIT_VIEW',
+      ],
       branches: [{ id: 'b1', code: 'CHN-01', name: 'Chennai Main', stateCode: '33', state: 'Tamil Nadu', primary: true }],
     };
 
     vi.mocked(tokenStorage.getAccess).mockReturnValue('fake-jwt');
-    vi.mocked(apiClient.get).mockResolvedValueOnce({ data: { data: mechanicProfile } });
+    vi.mocked(apiClient.get).mockResolvedValueOnce({ data: { data: ownerProfile } });
 
     const qc = new QueryClient();
     render(
@@ -85,7 +101,7 @@ describe('VehicleCare 360 Frontend', () => {
             <AuthProvider>
               <Routes>
                 <Route path="/" element={<AppShell />}>
-                  <Route index element={<div>Mech Home</div>} />
+                  <Route index element={<div>Home</div>} />
                 </Route>
               </Routes>
             </AuthProvider>
@@ -95,12 +111,18 @@ describe('VehicleCare 360 Frontend', () => {
     );
 
     expect(await screen.findByText('Job Cards')).toBeInTheDocument();
-    expect(screen.queryByText('Invoices & Billing')).not.toBeInTheDocument();
+    expect(screen.getByText('Water Wash')).toBeInTheDocument();
+    expect(screen.getByText('Invoices & Billing')).toBeInTheDocument();
+    expect(screen.queryByText('AI Voice Assistant')).not.toBeInTheDocument();
+    expect(screen.queryByText('Estimates')).not.toBeInTheDocument();
+    expect(screen.queryByText('Inventory & Parts')).not.toBeInTheDocument();
     expect(screen.queryByText('Expenses')).not.toBeInTheDocument();
+    expect(screen.queryByText('Appointments')).not.toBeInTheDocument();
+    expect(screen.queryByText('Catalog & Taxes')).not.toBeInTheDocument();
     expect(screen.queryByText('Audit Logs')).not.toBeInTheDocument();
   });
 
-  it('supports flexible job card creation without prior registration or registration number', async () => {
+  it('requires vehicle number, allows optional mobile, and formats vehicle registration number on job card creation', async () => {
     await i18n.changeLanguage('en');
     const recepProfile: UserProfile = {
       id: 'u2',
@@ -128,11 +150,11 @@ describe('VehicleCare 360 Frontend', () => {
                 jobCardNumber: 'JC-001',
                 customerId: null,
                 customerName: 'Walkin Raja',
-                customerMobile: '9899999999',
+                customerMobile: '',
                 customerRegistered: false,
                 customerIncomplete: false,
                 vehicleId: null,
-                registrationNumber: 'Unregistered',
+                registrationNumber: 'TN70D5313',
                 vehicleName: 'Bajaj Pulsar',
                 vehicleRegistered: false,
                 vehicleIncomplete: false,
@@ -148,7 +170,7 @@ describe('VehicleCare 360 Frontend', () => {
         };
       }
       if (url.startsWith('/customers')) {
-        return { data: { data: { content: [{ id: 'c1', fullName: 'Existing User', primaryMobile: '9800000001' }] } } };
+        return { data: { data: { content: [] } } };
       }
       if (url.startsWith('/vehicles/search')) {
         return { data: { data: { content: [] } } };
@@ -179,23 +201,23 @@ describe('VehicleCare 360 Frontend', () => {
       </ThemeProvider>
     );
 
-    expect(await screen.findByText('Job-card-only')).toBeInTheDocument();
+    expect(await screen.findByText('TN 70 D 5313')).toBeInTheDocument();
     fireEvent.click(await screen.findByRole('button', { name: /New Job Card/i }));
 
-    // Switch customer & vehicle both to Add New without saving master records and without reg number
     fireEvent.click(await screen.findByRole('button', { name: /\+ Add New Customer/i }));
     fireEvent.click(screen.getByRole('button', { name: /\+ Add New Vehicle/i }));
 
     fireEvent.change(screen.getByLabelText(/Full Name/i), { target: { value: 'Siva Walkin' } });
-    fireEvent.change(screen.getByLabelText(/Primary Mobile/i), { target: { value: '9877777777' } });
+    // Leave mobile empty (optional!)
 
     const checkboxes = screen.getAllByRole('checkbox');
-    fireEvent.click(checkboxes[0]); // switch customer to job-card-only
-    fireEvent.click(checkboxes[1]); // switch vehicle to job-card-only
-
-    fireEvent.change(screen.getByLabelText(/Model \(Optional\)/i), { target: { value: 'Activa 6G' } });
+    fireEvent.click(checkboxes[0]); // job-card-only customer
+    fireEvent.click(checkboxes[1]); // job-card-only vehicle
 
     const createBtn = screen.getByRole('button', { name: /^Create$/i });
+    expect(createBtn).toBeDisabled(); // Vehicle number is mandatory!
+
+    fireEvent.change(screen.getByLabelText(/Registration Number/i), { target: { value: 'tn11bs4050' } });
     expect(createBtn).not.toBeDisabled();
     fireEvent.click(createBtn);
 
@@ -205,15 +227,15 @@ describe('VehicleCare 360 Frontend', () => {
         expect.objectContaining({
           customerMode: 'JOB_CARD_ONLY',
           vehicleMode: 'JOB_CARD_ONLY',
-          customerInput: expect.objectContaining({ fullName: 'Siva Walkin', primaryMobile: '9877777777' }),
-          vehicleInput: expect.objectContaining({ modelName: 'Activa 6G', registrationNumber: null }),
+          customerInput: expect.objectContaining({ fullName: 'Siva Walkin', primaryMobile: null }),
+          vehicleInput: expect.objectContaining({ registrationNumber: 'TN 11 BS 4050' }),
         }),
         expect.objectContaining({ headers: expect.objectContaining({ 'Idempotency-Key': expect.any(String) }) })
       )
     );
   });
 
-  it('renders mobile staff tutorial page with role filters, search, and checklist progress', async () => {
+  it('renders mobile staff tutorial page without AI lesson', async () => {
     await i18n.changeLanguage('en');
     localStorage.clear();
     const washerProfile: UserProfile = {
@@ -249,99 +271,7 @@ describe('VehicleCare 360 Frontend', () => {
     );
 
     expect(await screen.findByText(/Mobile Staff Training & Quick Guide/i)).toBeInTheDocument();
-    expect(screen.getByText(/0 of 10 lessons completed/i)).toBeInTheDocument();
-
-    // Filter to Washer role
-    fireEvent.click(screen.getByRole('tab', { name: 'Washer' }));
-    expect(screen.getByText(/7. Water Wash Queue/i)).toBeInTheDocument();
-    expect(screen.queryByText(/9. Dashboard KPIs/i)).not.toBeInTheDocument();
-
-    // Mark a lesson complete
-    const markBtns = screen.getAllByRole('button', { name: /Mark Completed/i });
-    fireEvent.click(markBtns[0]);
-    expect(await screen.findByText(/1 of 10 lessons completed/i)).toBeInTheDocument();
-  });
-
-  it('renders AI Voice Assistant page, switches Tamil/English, and displays interactive cards', async () => {
-    await i18n.changeLanguage('en');
-    const ownerProfile: UserProfile = {
-      id: 'u-own',
-      organizationId: 'org1',
-      organizationName: 'Apex Auto Care',
-      primaryBranchId: 'b1',
-      fullName: 'Karthik Owner',
-      email: 'owner@vehiclecare360.local',
-      mobile: '9840011001',
-      preferredLanguage: 'en',
-      roles: ['OWNER'],
-      permissions: ['VEHICLE_READ', 'JOBCARD_READ', 'INVENTORY_READ', 'WASH_READ', 'REPORT_VIEW_FINANCIAL'],
-      branches: [{ id: 'b1', code: 'CHN-01', name: 'Chennai Main', stateCode: '33', state: 'Tamil Nadu', primary: true }],
-    };
-
-    vi.mocked(tokenStorage.getAccess).mockReturnValue('fake-jwt');
-    vi.mocked(apiClient.get).mockImplementation(async (url: string) => {
-      if (url.startsWith('/auth/me')) return { data: { data: ownerProfile } };
-      if (url.startsWith('/assistant/capabilities')) {
-        return {
-          data: {
-            data: {
-              geminiConfigured: true,
-              model: 'gemini-2.5-flash',
-              canViewFinancial: true,
-              canViewInventory: true,
-              canViewWash: true,
-              canViewVehicles: true,
-              canViewJobCards: true,
-            },
-          },
-        };
-      }
-      return { data: { data: null } };
-    });
-    vi.mocked(apiClient.post).mockResolvedValueOnce({
-      data: {
-        data: {
-          replyText: 'Found vehicle TN09AB1234 with 2 past visits.',
-          speechText: 'Found vehicle TN09AB1234 with 2 past visits.',
-          transcript: 'Show history for TN09AB1234',
-          language: 'en',
-          mode: 'GEMINI_AI',
-          cards: [
-            { type: 'VEHICLE', title: 'TN09AB1234 — Yamaha MT-15', subtitle: 'Owner: Ravi • 8400 km', module: 'VEHICLE', route: '/vehicles?q=TN09AB1234' },
-          ],
-        },
-      },
-    });
-
-    const qc = new QueryClient();
-    render(
-      <ThemeProvider theme={theme}>
-        <QueryClientProvider client={qc}>
-          <MemoryRouter initialEntries={['/assistant']}>
-            <AuthProvider>
-              <Routes>
-                <Route path="/assistant" element={<AssistantPage />} />
-              </Routes>
-            </AuthProvider>
-          </MemoryRouter>
-        </QueryClientProvider>
-      </ThemeProvider>
-    );
-
-    expect(await screen.findByText(/AI Voice & Workshop Assistant/i)).toBeInTheDocument();
-    expect(await screen.findByText(/Gemini AI Active/i)).toBeInTheDocument();
-
-    const input = screen.getByPlaceholderText(/Ask in English, Tamil, or Tanglish/i);
-    fireEvent.change(input, { target: { value: 'Show history for TN09AB1234' } });
-    fireEvent.click(screen.getByRole('button', { name: /^Send$/i }));
-
-    await waitFor(() =>
-      expect(vi.mocked(apiClient.post)).toHaveBeenCalledWith(
-        '/assistant/chat',
-        expect.objectContaining({ message: 'Show history for TN09AB1234', language: 'en' })
-      )
-    );
-    expect(await screen.findByText(/TN09AB1234 — Yamaha MT-15/i)).toBeInTheDocument();
+    expect(screen.queryByText(/AI Voice & Text Assistant/i)).not.toBeInTheDocument();
   });
 
   it('shows 1-tap Install App prompt when beforeinstallprompt event fires', async () => {

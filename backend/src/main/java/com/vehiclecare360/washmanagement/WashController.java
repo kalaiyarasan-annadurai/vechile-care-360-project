@@ -130,16 +130,20 @@ public class WashController {
                 : null;
 
         String regNo = vehicle != null ? vehicle.getRegistrationNumber() : req.vehicleRegistrationNumber();
-        if (regNo == null || regNo.isBlank()) {
+        String formattedReg = Vehicle.formatRegNo(regNo);
+        if (formattedReg == null || formattedReg.isBlank()) {
             throw new BusinessException("REG_REQUIRED", "Vehicle registration number is required");
         }
+        if (req.assignedWasherId() == null) {
+            throw new BusinessException("WASHER_REQUIRED", "Assigned washer is required");
+        }
+        userRepo.findByIdAndOrganizationId(req.assignedWasherId(), orgId)
+                .orElseThrow(() -> new ResourceNotFoundException("Washer not found"));
 
-        BigDecimal taxRate = ws.getTaxConfigId() != null
-                ? taxRepo.findByIdAndOrganizationId(ws.getTaxConfigId(), orgId).map(TaxConfiguration::getTotalRate).orElse(BigDecimal.valueOf(18))
-                : BigDecimal.valueOf(18);
-        BigDecimal price = ws.getBasePrice();
-        BigDecimal total = price.multiply(BigDecimal.ONE.add(taxRate.divide(BigDecimal.valueOf(100), 4, RoundingMode.HALF_UP)))
-                .setScale(2, RoundingMode.HALF_UP);
+        // No automatic GST applied
+        BigDecimal taxRate = BigDecimal.ZERO;
+        BigDecimal price = ws.getBasePrice().setScale(2, RoundingMode.HALF_UP);
+        BigDecimal total = price;
 
         long seq = washBookingRepo.countByOrganizationIdAndBranchId(orgId, branchId) + 1;
         String token = String.format("W-%03d", seq);
@@ -153,8 +157,8 @@ public class WashController {
         wb.setTokenNumber(token);
         wb.setBookingType(req.bookingType() != null ? req.bookingType().toUpperCase() : "WALK_IN");
         wb.setCustomerNameSnapshot(customer != null ? customer.getFullName() : req.customerName());
-        wb.setCustomerMobileSnapshot(customer != null ? customer.getPrimaryMobile() : req.customerMobile());
-        wb.setVehicleRegSnapshot(regNo.trim().toUpperCase());
+        wb.setCustomerMobileSnapshot(customer != null ? customer.getPrimaryMobile() : (req.customerMobile() != null && !req.customerMobile().isBlank() ? req.customerMobile().trim() : null));
+        wb.setVehicleRegSnapshot(formattedReg);
         wb.setVehicleTypeSnapshot(req.vehicleType());
         wb.setAssignedWasherId(req.assignedWasherId());
         wb.setPrice(price);
@@ -214,9 +218,7 @@ public class WashController {
     }
 
     private WashServiceDto toServiceDto(WashServiceItem ws, UUID orgId) {
-        BigDecimal taxRate = ws.getTaxConfigId() != null
-                ? taxRepo.findByIdAndOrganizationId(ws.getTaxConfigId(), orgId).map(TaxConfiguration::getTotalRate).orElse(BigDecimal.valueOf(18))
-                : BigDecimal.valueOf(18);
+        BigDecimal taxRate = BigDecimal.ZERO;
         return new WashServiceDto(ws.getId(), ws.getCode(), ws.getName(), ws.getDescription(),
                 ws.getVehicleCategoryId(), ws.getTaxConfigId(), taxRate, ws.getBasePrice(), ws.getEstimatedMinutes(), ws.isActive());
     }
@@ -231,10 +233,10 @@ public class WashController {
         return new WashBookingDto(
                 wb.getId(), wb.getTokenNumber(), wb.getBookingType(), wb.getCustomerId(),
                 wb.getCustomerNameSnapshot(), wb.getCustomerMobileSnapshot(),
-                wb.getVehicleId(), wb.getVehicleRegSnapshot(), wb.getVehicleTypeSnapshot(),
+                wb.getVehicleId(), Vehicle.formatRegNo(wb.getVehicleRegSnapshot()), wb.getVehicleTypeSnapshot(),
                 wb.getWashServiceId(), serviceName, wb.getAssignedWasherId(), washerName,
-                wb.getStatus(), showMoney ? wb.getPrice() : null, showMoney ? wb.getTaxRate() : null,
-                showMoney ? wb.getTotalAmount() : null, wb.getNotes(), wb.getInvoiceId(),
+                wb.getStatus(), showMoney ? wb.getPrice() : null, showMoney ? BigDecimal.ZERO : null,
+                showMoney ? wb.getPrice() : null, wb.getNotes(), wb.getInvoiceId(),
                 wb.getReceivedAt(), wb.getCompletedAt(), wb.getDeliveredAt()
         );
     }

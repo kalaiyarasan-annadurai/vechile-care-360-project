@@ -10,13 +10,10 @@ import { VehiclesPage } from './pages/VehiclesPage';
 import { JobCardsPage } from './pages/JobCardsPage';
 import { JobCardDetailPage } from './pages/JobCardDetailPage';
 import { WaterWashPage } from './pages/WaterWashPage';
-import { EstimatesPage, InvoicesPage } from './pages/BillingPages';
-import { InventoryPage } from './pages/InventoryPage';
-import { AppointmentsPage, ExpensesPage } from './pages/ExpensesAndAppointmentsPages';
+import { InvoicesPage } from './pages/BillingPages';
 import { ReportsPage } from './pages/ReportsPage';
-import { AuditLogsPage, CatalogPage, SettingsPage } from './pages/SettingsCatalogAuditPages';
+import { SettingsPage } from './pages/SettingsCatalogAuditPages';
 import { TutorialPage } from './pages/TutorialPage';
-import { AssistantPage } from './pages/AssistantPage';
 
 const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { user, loading } = useAuth();
@@ -64,17 +61,10 @@ export const App: React.FC = () => {
         <Route path="job-cards" element={<RequirePermission perms={['JOBCARD_READ']}><JobCardsPage /></RequirePermission>} />
         <Route path="job-cards/:id" element={<RequirePermission perms={['JOBCARD_READ']}><JobCardDetailPage /></RequirePermission>} />
         <Route path="wash" element={<RequirePermission perms={['WASH_READ']}><WaterWashPage /></RequirePermission>} />
-        <Route path="estimates" element={<RequirePermission perms={['ESTIMATE_MANAGE']}><EstimatesPage /></RequirePermission>} />
         <Route path="invoices" element={<RequirePermission perms={['INVOICE_READ', 'PAYMENT_RECORD']}><InvoicesPage /></RequirePermission>} />
-        <Route path="inventory" element={<RequirePermission perms={['INVENTORY_READ']}><InventoryPage /></RequirePermission>} />
-        <Route path="expenses" element={<RequirePermission perms={['EXPENSE_READ']}><ExpensesPage /></RequirePermission>} />
-        <Route path="appointments" element={<RequirePermission perms={['APPOINTMENT_MANAGE']}><AppointmentsPage /></RequirePermission>} />
         <Route path="reports" element={<RequirePermission perms={['REPORT_VIEW_FINANCIAL', 'REPORT_VIEW_OPS']}><ReportsPage /></RequirePermission>} />
-        <Route path="catalog" element={<RequirePermission perms={['CATALOG_MANAGE']}><CatalogPage /></RequirePermission>} />
         <Route path="settings" element={<RequirePermission perms={['BRANCH_MANAGE', 'EMPLOYEE_MANAGE', 'ORG_MANAGE']}><SettingsPage /></RequirePermission>} />
-        <Route path="audit" element={<RequirePermission perms={['AUDIT_VIEW']}><AuditLogsPage /></RequirePermission>} />
         <Route path="tutorial" element={<TutorialPage />} />
-        <Route path="assistant" element={<AssistantPage />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
